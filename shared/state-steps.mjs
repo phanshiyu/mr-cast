@@ -468,7 +468,7 @@ const MODELS = {
       const ids = list(scene.objects).map((o) => o?.id);
       return ids.includes(value.ref)
         ? null
-        : `points at "${value.ref}", which is no object; objects are ${ids.map((id) => JSON.stringify(id)).join(', ')}`;
+        : `points at "${value.ref}", which is no object; ${ids.length ? `objects are ${ids.map((id) => JSON.stringify(id)).join(', ')}` : 'the scene has no objects'}`;
     },
     tint: null,
     callout: true,

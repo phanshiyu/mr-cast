@@ -646,8 +646,14 @@ async function validateScenes(
           if (!isStr(e?.name)) errors.push(`${q}.name: required string`);
           if (!Array.isArray(e?.fields) || e.fields.length === 0)
             return errors.push(`${q}.fields: required non-empty array`);
+          const names = new Set();
           e.fields.forEach((f, k) => {
             if (!isStr(f?.name)) errors.push(`${q}.fields[${k}].name: required string`);
+            else if (names.has(f.name))
+              errors.push(
+                `${q}.fields[${k}].name: ${JSON.stringify(f.name)} is named twice; every field of a table has its own name`,
+              );
+            else names.add(f.name);
             if (f?.type !== undefined && typeof f.type !== 'string')
               errors.push(`${q}.fields[${k}].type: must be a string`);
           });
