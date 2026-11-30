@@ -6,6 +6,7 @@
       "**",
       "!shared/world",
       "!shared/font-metrics.mjs",
+      "!shared/glyph-coverage.mjs",
       "!examples/**/*.json",
       "!.claude/skills/verify/fixtures",
       "!quality/keys",

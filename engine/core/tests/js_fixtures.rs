@@ -157,3 +157,24 @@ fn springs_and_easings_match_remotion() {
         assert!((Easing::OutCubic.apply(t) - case["outCubic"].as_f64().unwrap()).abs() < 1e-12, "{case}");
     }
 }
+
+#[test]
+fn glyph_coverage_matches_the_js() {
+    use mrc_core::text::{Face, coverage};
+    let path = format!("{}/../../shared/glyph-coverage.mjs", env!("CARGO_MANIFEST_DIR"));
+    let file = std::fs::read_to_string(&path).expect(&path);
+    let json = file.split("export const GLYPH_COVERAGE = ").nth(1).and_then(|s| s.trim_end().strip_suffix(';'));
+    let js: Value = serde_json::from_str(json.expect("GLYPH_COVERAGE")).unwrap();
+    for (name, face) in [("sans", Face::Sans), ("mono", Face::Mono), ("hand", Face::Hand)] {
+        let ranges: Vec<(u32, u32)> = serde_json::from_value(js[name].clone()).unwrap();
+        assert_eq!(ranges, coverage(face), "{name}: rerun `node scripts/engine-dump.mjs glyphs`");
+    }
+}
+
+#[test]
+fn a_character_no_font_has_draws_as_a_box() {
+    use mrc_core::text::{Style, shape};
+    let run = shape("ok 中 👍\u{fe0f}", Style::sans(400.0, 20.0));
+    assert_eq!(&*run.text, "ok □ □");
+    assert!(run.glyphs.iter().all(|g| g.id != 0));
+}
