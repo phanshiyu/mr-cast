@@ -231,7 +231,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         Err(_) if !DRAWS_MERMAID => message_body(
             "Not drawn in the browser player",
             &format!(
-                "This scene is a Mermaid diagram, which only the video renderer draws.\nRun mr-cast still {} or mr-cast render to see it.",
+                "This scene is a Mermaid diagram, which only the video renderer draws.\nRun mr-cast still {} (with the --dir or --name this run plays from) or render it to see it.",
                 input.index
             ),
             true,

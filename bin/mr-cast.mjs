@@ -833,7 +833,11 @@ async function play(argv) {
     for (const l of project.lines) log(`  ${l}`);
     if (file !== 'storyboard.json') return;
     // The page keeps showing the last good storyboard; it is told why, so the edit does not look ignored.
-    if (project.result.errors.length) return { problems: project.lines.slice(0, 6) };
+    // Only the errors, which are why the edit was not taken; the warnings stay in the terminal.
+    if (project.result.errors.length) {
+      const errors = project.lines.filter((l) => l.startsWith('error: '));
+      return { problems: (errors.length ? errors : project.lines).slice(0, 6) };
+    }
     await serving.edit(project.raw, project.storyboard);
     return { problems: [] };
   };

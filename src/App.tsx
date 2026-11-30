@@ -341,8 +341,12 @@ export const App: React.FC = () => {
   /** Shows or hides the guide; focus inside the panel moves to the button that brings it back, not to the page. */
   const toggleGuide = useCallback(() => {
     const inside = Boolean(guideRef.current?.contains(document.activeElement));
+    const onShow = document.activeElement === showGuideRef.current;
     setGuideOpen((open) => !open);
+    // The focused control goes away either way: focus moves to the one that takes its place.
     if (inside) requestAnimationFrame(() => showGuideRef.current?.focus());
+    else if (onShow)
+      requestAnimationFrame(() => guideRef.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus());
   }, []);
   const seekChapter = useCallback(
     (index: number) => {
