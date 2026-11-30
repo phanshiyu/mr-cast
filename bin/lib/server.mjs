@@ -234,7 +234,8 @@ export async function startServer({
     }
     // The page loads its assets and data relative to its own path, so /plan/ would look for them under /plan/.
     if (pathname.length > 1 && pathname.endsWith('/')) {
-      res.writeHead(308, { Location: `${pathname.replace(/\/+$/, '') || '/'}${search}` });
+      // Leading slashes collapse to one, so the target can never read as another site (//evil.example).
+      res.writeHead(308, { Location: `/${pathname.replace(/^\/+|\/+$/g, '')}${search}` });
       return res.end();
     }
     if (pathname === '/plan/choice') {

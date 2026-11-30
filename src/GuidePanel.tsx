@@ -50,7 +50,7 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
       <div className="flex flex-col gap-4">
         {guide.parts.length ? (
           <div>
-            <h3 className="mb-1.5 text-xs font-medium text-slate-500">What each part does</h3>
+            <h3 className="mb-1.5 text-xs font-medium text-slate-400">What each part does</h3>
             <ul className="flex flex-col gap-1.5 text-sm">
               {guide.parts.map((p) => (
                 <li key={p.name} className="px-2">
@@ -67,7 +67,7 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
         ) : null}
         {guide.check.length ? (
           <div>
-            <h3 className="mb-1.5 text-xs font-medium text-slate-500">Open first</h3>
+            <h3 className="mb-1.5 text-xs font-medium text-slate-400">Open first</h3>
             <ul className="flex flex-col gap-1.5">
               {guide.check.map((c) => (
                 <li key={c.where}>
@@ -79,7 +79,7 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
                   >
                     <span className="break-all font-mono text-slate-200">{c.where}</span>
                     <span className="text-slate-300"> {c.what}</span>
-                    {c.why ? <span className="block text-xs text-slate-500">{c.why}</span> : null}
+                    {c.why ? <span className="block text-xs text-slate-400">{c.why}</span> : null}
                   </button>
                 </li>
               ))}
@@ -88,12 +88,12 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
         ) : null}
         {guide.decisions.length ? (
           <div>
-            <h3 className="mb-1.5 text-xs font-medium text-slate-500">Decisions</h3>
+            <h3 className="mb-1.5 text-xs font-medium text-slate-400">Decisions</h3>
             <ul className="flex flex-col gap-1.5 text-sm">
               {guide.decisions.map((d) => (
                 <li key={d.text}>
                   <span
-                    className={d.kind === 'mine' ? 'block text-xs text-amber-300/90' : 'block text-xs text-slate-500'}
+                    className={d.kind === 'mine' ? 'block text-xs text-amber-300/90' : 'block text-xs text-slate-400'}
                   >
                     {d.lead}
                   </span>
@@ -105,7 +105,7 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
         ) : null}
         {guide.ask.length ? (
           <div>
-            <h3 className="mb-1.5 text-xs font-medium text-slate-500">Ask the author</h3>
+            <h3 className="mb-1.5 text-xs font-medium text-slate-400">Ask the author</h3>
             <ul className="flex list-disc flex-col gap-1 pl-6 text-sm text-slate-300">
               {guide.ask.map((a) => (
                 <li key={a}>{a}</li>

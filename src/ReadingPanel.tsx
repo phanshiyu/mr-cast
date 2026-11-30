@@ -63,12 +63,12 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
       {order.groups.map((group, g) => (
         <div key={g} className="mb-3 last:mb-0">
           {group.title ? (
-            <div className="mb-1.5 text-xs font-medium text-slate-500">{plainText(group.title)}</div>
+            <div className="mb-1.5 text-xs font-medium text-slate-400">{plainText(group.title)}</div>
           ) : null}
           <ol className="flex flex-col gap-1.5">
             {group.items.map((item) => (
               <li key={item.hunkId} className="flex gap-3 text-sm">
-                <span className="w-5 shrink-0 text-right font-mono text-slate-500">{item.number}.</span>
+                <span className="w-5 shrink-0 text-right font-mono text-slate-400">{item.number}.</span>
                 <div className="min-w-0">
                   <span className="font-mono text-slate-200">
                     {item.where}
@@ -84,7 +84,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
                     <button
                       type="button"
                       onClick={() => onScene(item.explainedIn!.scene)}
-                      className="block text-xs text-slate-500 hover:text-indigo-300"
+                      className="block text-xs text-slate-400 hover:text-indigo-300"
                     >
                       Explained in: {item.explainedIn.chapter}
                     </button>
@@ -96,7 +96,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
         </div>
       ))}
       {order.skim.length ? (
-        <div className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-500">
+        <div className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-400">
           {order.skim.map((group, g) => (
             <div key={g}>
               Skim{group.title ? ` (${plainText(group.title)})` : ''}:{' '}

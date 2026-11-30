@@ -34,7 +34,7 @@ export const QuickEndCard: React.FC = () => {
   };
   return (
     // On a phone the player is short, so the card scrolls inside it and drops the descriptions.
-    <div className="absolute inset-x-0 top-0 bottom-12 flex justify-center overflow-y-auto bg-black/75 p-2 sm:items-center sm:p-6">
+    <div className="absolute inset-x-0 top-0 bottom-20 flex justify-center overflow-y-auto bg-black/75 p-2 sm:items-center sm:p-6">
       <div className="my-auto w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1018] p-3 sm:p-5">
         <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Next, say to Claude</div>
         <ul className="mt-2 flex flex-col gap-1.5 sm:mt-3 sm:gap-2">

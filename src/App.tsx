@@ -376,7 +376,7 @@ export const App: React.FC = () => {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-2 p-8 text-center" aria-live="polite">
         <div className="text-base text-slate-200">Making the voice-over…</div>
-        <div className="text-sm text-slate-500">
+        <div className="text-sm text-slate-400">
           The video starts here once every scene is voiced. The terminal shows how far it is.
         </div>
       </div>
@@ -435,14 +435,15 @@ export const App: React.FC = () => {
 
   const { storyboard } = shown;
   const active = chapters[current]!;
+  // Browsers block autoplay with sound, so a voiced walkthrough waits for a click; so does a viewer who asked for
+  // less motion. Either way a Play poster covers the first frame, which is the fade-in, black.
+  const still = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const playerProps = {
     walkthrough: shown,
     durationInFrames: total,
-    // Browsers block autoplay with sound, so a voiced walkthrough waits for a click; so does a viewer who asked
-    // for less motion.
-    autoPlay: !voiced && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    autoPlay: !voiced && !still,
     initiallyMuted: !voiced,
-    poster: voiced ? renderPlayPoster : undefined,
+    poster: voiced ? renderVoicedPoster : still ? renderSilentPoster : undefined,
     playbackRate: rate,
   };
 
@@ -454,11 +455,17 @@ export const App: React.FC = () => {
       <div className={view === 'video' ? 'flex flex-1 flex-col' : 'hidden'}>
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 px-6 py-5">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold tracking-tight" title={storyboard.title}>
+            <h1
+              className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:truncate"
+              title={storyboard.title}
+            >
               {storyboard.title}
             </h1>
             {storyboard.subtitle ? (
-              <p className="mt-1 truncate text-sm text-slate-400" title={storyboard.subtitle}>
+              <p
+                className="mt-1 text-sm text-slate-400 [overflow-wrap:anywhere] sm:truncate"
+                title={storyboard.subtitle}
+              >
                 {storyboard.subtitle}
               </p>
             ) : null}
@@ -471,7 +478,7 @@ export const App: React.FC = () => {
               <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono">
                 <GitBranch size={13} />
                 {branch}
-                {meta?.base ? <span className="text-slate-500">→ {meta.base}</span> : null}
+                {meta?.base ? <span className="text-slate-400">→ {meta.base}</span> : null}
               </span>
             ) : null}
             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono">
@@ -481,52 +488,9 @@ export const App: React.FC = () => {
         </header>
 
         <div className="flex flex-1 flex-col gap-6 p-6 lg:flex-row">
-          <nav className="lg:w-72 lg:shrink-0">
-            <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Chapters</div>
-            <ol className="flex flex-col gap-1.5">
-              {chapters.map((c) => {
-                const Icon = typeIcon[c.scene.type];
-                const isActive = c.index === current;
-                const progress = isActive ? Math.min(1, (frame - c.from) / c.durationInFrames) : 0;
-                return (
-                  <li key={c.index}>
-                    <button
-                      type="button"
-                      onClick={() => seekChapter(c.index)}
-                      aria-current={isActive ? 'true' : undefined}
-                      title={[sceneChapter(c.scene), ...sceneQuestions(c.scene)].join('\n')}
-                      className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
-                        isActive ? 'border-indigo-400/40 bg-indigo-400/10' : 'border-transparent hover:bg-white/5'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-5 font-mono text-xs text-slate-400">{c.index + 1}</span>
-                        <Icon size={16} className={isActive ? 'text-indigo-300' : 'text-slate-500'} />
-                        <span className={`flex-1 truncate text-sm ${isActive ? 'text-white' : 'text-slate-300'}`}>
-                          {sceneChapter(c.scene)}
-                        </span>
-                        <span className="font-mono text-xs text-slate-400">{formatTime(c.from)}</span>
-                      </div>
-                      {guide && sceneQuestions(c.scene).length ? (
-                        <div className="mt-0.5 truncate pl-[3.25rem] text-[11px] text-slate-400">
-                          {sceneQuestions(c.scene).join(' · ')}
-                        </div>
-                      ) : null}
-                      {isActive ? (
-                        <div
-                          className="absolute bottom-0 left-0 h-0.5 bg-indigo-400"
-                          style={{ width: `${progress * 100}%` }}
-                        />
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-
-          {/* Below the wide layout the video comes before the chapter list, so it is on screen when the page opens. */}
-          <main className="order-first flex min-w-0 flex-1 flex-col gap-4 lg:order-none">
+          {/* The video comes first in the page, so on a small screen it is on screen when the page opens and is the
+              first thing Tab reaches; on a wide one the chapter list is drawn to its left. */}
+          <main className="flex min-w-0 flex-1 flex-col gap-4">
             <div className="relative overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/50">
               <CanvasPlayer
                 ref={playerRef}
@@ -561,6 +525,52 @@ export const App: React.FC = () => {
               <PlaybackRate rate={rate} onChange={setRate} />
             </footer>
           </main>
+
+          <nav className="lg:order-first lg:w-72 lg:shrink-0">
+            <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Chapters</div>
+            <ol className="flex flex-col gap-1.5">
+              {chapters.map((c) => {
+                const Icon = typeIcon[c.scene.type];
+                const isActive = c.index === current;
+                const progress = isActive ? Math.min(1, (frame - c.from) / c.durationInFrames) : 0;
+                return (
+                  <li key={c.index}>
+                    <button
+                      type="button"
+                      onClick={() => seekChapter(c.index)}
+                      aria-current={isActive ? 'true' : undefined}
+                      title={[sceneChapter(c.scene), ...sceneQuestions(c.scene)].join('\n')}
+                      className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
+                        isActive ? 'border-indigo-400/40 bg-indigo-400/10' : 'border-transparent hover:bg-white/5'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="w-5 font-mono text-xs text-slate-400">{c.index + 1}</span>
+                        <Icon size={16} className={isActive ? 'text-indigo-300' : 'text-slate-500'} />
+                        <span
+                          className={`line-clamp-2 flex-1 text-sm [overflow-wrap:anywhere] lg:line-clamp-1 ${isActive ? 'text-white' : 'text-slate-300'}`}
+                        >
+                          {sceneChapter(c.scene)}
+                        </span>
+                        <span className="font-mono text-xs text-slate-400">{formatTime(c.from)}</span>
+                      </div>
+                      {guide && sceneQuestions(c.scene).length ? (
+                        <div className="mt-0.5 truncate pl-[3.25rem] text-[11px] text-slate-400">
+                          {sceneQuestions(c.scene).join(' · ')}
+                        </div>
+                      ) : null}
+                      {isActive ? (
+                        <div
+                          className="absolute bottom-0 left-0 h-0.5 bg-indigo-400"
+                          style={{ width: `${progress * 100}%` }}
+                        />
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
         </div>
       </div>
     </Backdrop>
@@ -604,7 +614,7 @@ const PlanView: React.FC<{
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
         <div className="text-base text-slate-200">Claude is reading the change…</div>
-        <div className="text-sm text-slate-500">The topics show up here as soon as Claude writes the plan.</div>
+        <div className="text-sm text-slate-400">The topics show up here as soon as Claude writes the plan.</div>
       </div>
     );
   }
@@ -652,14 +662,16 @@ const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </kbd>
 );
 
-const renderPlayPoster = () => (
+const PlayPoster: React.FC<{ label: string }> = ({ label }) => (
   <div className="flex h-full w-full cursor-pointer items-center justify-center bg-black/40">
-    <div className="flex items-center gap-3 rounded-full bg-indigo-500 px-7 py-4 text-lg font-semibold text-white shadow-xl shadow-black/40">
+    <div className="flex items-center gap-3 rounded-full bg-indigo-500 px-5 py-3 text-base font-semibold text-white shadow-xl shadow-black/40 sm:px-7 sm:py-4 sm:text-lg">
       <Play size={24} fill="currentColor" />
-      Play with voice-over
+      {label}
     </div>
   </div>
 );
+const renderVoicedPoster = () => <PlayPoster label="Play with voice-over" />;
+const renderSilentPoster = () => <PlayPoster label="Play" />;
 
 const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: number }> = ({
   segments,
