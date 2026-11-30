@@ -445,8 +445,9 @@ impl Renderer {
             return;
         }
         let Some(outer) = rrect(rect, style.radius) else { return };
+        // fill_path applies `t` to the shader too, so the gradient is built untransformed.
         if let Some(fill) = &style.fill
-            && let Some(sh) = shader(fill, op, t)
+            && let Some(sh) = shader(fill, op, Transform::identity())
         {
             let mask = self.skia_mask(clip, rect.transform(t), target.width(), target.height());
             target.fill_path(&outer, &skia_paint(sh), FillRule::Winding, t, mask.as_deref());
