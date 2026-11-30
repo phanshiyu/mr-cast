@@ -3,6 +3,7 @@
 
 use super::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
 use crate::anim::{CLAMP, clamped, interpolate};
+pub use crate::chapters::scene_chapter;
 use crate::display::DisplayList;
 use crate::textfit::{Fit, Slot, fit_text};
 use crate::theme::{ACCENT, SAFE, TEXT};
@@ -16,48 +17,6 @@ const TITLE_ONE_LINE_MIN: f64 = 42.0;
 const CALLOUT_W: f64 = 560.0;
 const CALLOUT_PAD_X: f64 = 22.0;
 const WITH_ASIDE: [&str; 8] = ["text", "graph", "state", "table", "er", "chart", "files", "review"];
-
-/// The chapter title: the scene's own `chapter`, else one for its type (shared/chapters.mjs).
-pub fn scene_chapter(scene: &Value) -> String {
-    if let Some(c) = scene.get("chapter").and_then(Value::as_str).filter(|c| !c.is_empty()) {
-        return c.to_string();
-    }
-    let ty = scene.get("type").and_then(Value::as_str).unwrap_or("");
-    if ty == "graph"
-        && scene
-            .get("nodes")
-            .and_then(Value::as_array)
-            .is_some_and(|n| n.iter().any(|n| n.get("shape").and_then(Value::as_str) == Some("decision")))
-    {
-        return "Flowchart".into();
-    }
-    match ty {
-        "text" => "Overview",
-        "graph" => "Architecture",
-        "code" => "Code change",
-        "flow" => "Data flow",
-        "sequence" => "Sequence",
-        "er" => "Data model",
-        "state" => "States",
-        "mermaid" => "Diagram",
-        "tests" => "Tests",
-        "table" => "Table",
-        "chart" => "Chart",
-        "timeline" => "Timeline",
-        "files" => "Files",
-        "review" => "Claude's review",
-        "reading" => "Reading order",
-        "compare" => "Compare",
-        "terminal" => "Terminal",
-        "layers" => "Layers",
-        "array" => "Step by step",
-        "memory" => "Memory",
-        "svg" => "Drawing",
-        "plot" => "Plot",
-        other => other,
-    }
-    .to_string()
-}
 
 /// Every callout text the scene shows: its own and the steps' (src/fit/callout.ts).
 fn callout_texts(scene: &Value) -> Vec<String> {
