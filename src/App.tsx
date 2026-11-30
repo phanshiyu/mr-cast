@@ -421,7 +421,17 @@ export const App: React.FC = () => {
       preread={settings?.audience === 'preread'}
     />
   );
-  if (!shown) return <Backdrop>{planView}</Backdrop>;
+  // The plan page has no header of its own for the note, so it floats at the top right.
+  const floatingNote = disconnectedNote ? (
+    <div className="fixed right-4 top-3 z-30 text-xs">{disconnectedNote}</div>
+  ) : null;
+  if (!shown)
+    return (
+      <Backdrop>
+        {floatingNote}
+        {planView}
+      </Backdrop>
+    );
 
   const { storyboard } = shown;
   const active = chapters[current]!;
@@ -439,6 +449,7 @@ export const App: React.FC = () => {
   return (
     <Backdrop>
       {plan ? <Tabs tab={view} onChange={switchTab} /> : null}
+      {view === 'plan' ? floatingNote : null}
       {view === 'plan' ? planView : null}
       <div className={view === 'video' ? 'flex flex-1 flex-col' : 'hidden'}>
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 px-6 py-5">

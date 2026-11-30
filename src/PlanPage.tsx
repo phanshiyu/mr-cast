@@ -179,9 +179,9 @@ export const PlanPage: React.FC<{
         return;
       const topic = local.topics[row];
       if (!topic) return;
-      // Inside a radio group the arrows move between its radios, as a radio group's do.
+      // Inside a radio group ← and → move between its radios; ↑ and ↓ still move between topics.
       const inGroup = e.target instanceof Element && e.target.closest('[role="radiogroup"]');
-      if (inGroup && e.key.startsWith('Arrow')) return;
+      if (inGroup && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
       const pick = pickOf(topic);
       const move = (to: number) => {
         const next = Math.max(0, Math.min(local.topics.length - 1, to));
@@ -329,8 +329,9 @@ const SaveNote: React.FC<{ save: Save }> = ({ save }) => (
   <div
     role="status"
     aria-live="polite"
-    className="pointer-events-none fixed right-4 bottom-20 z-20 text-xs empty:hidden sm:bottom-24"
+    className="pointer-events-none fixed right-4 bottom-20 z-20 text-xs sm:bottom-24"
   >
+    {/* The live region is always there, empty when idle, so a screen reader announces the text that appears in it. */}
     {save.status === 'saving' ? (
       <span className="rounded-full border border-white/10 bg-[#0b0d14] px-3 py-1 text-slate-300">Saving…</span>
     ) : save.status === 'saved' ? (
@@ -404,9 +405,10 @@ const TopicRow: React.FC<TopicRowProps> = ({
         <span aria-hidden className="absolute bottom-3 left-0 top-3 w-[3px] rounded-full bg-indigo-400" />
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className={`min-w-0 flex-1 basis-64 [overflow-wrap:anywhere] ${skipped ? 'opacity-70' : ''}`}>
-          <h2 className="text-base font-semibold text-slate-100">{topic.title}</h2>
-          <p className="mt-0.5 text-sm text-slate-300">{topic.summary}</p>
+        <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+          {/* A skipped topic is dimmed, but its small grey file list is not, or it would fall under contrast. */}
+          <h2 className={`text-base font-semibold text-slate-100 ${skipped ? 'opacity-70' : ''}`}>{topic.title}</h2>
+          <p className={`mt-0.5 text-sm text-slate-300 ${skipped ? 'opacity-70' : ''}`}>{topic.summary}</p>
           {topic.files.length ? (
             <p className="mt-1 font-mono text-xs text-slate-400" title={topic.files.join('\n')}>
               {formatFiles(topic.files)}
@@ -479,19 +481,19 @@ function formatFiles(files: readonly string[]): string {
 }
 
 /**
- * The radio group's arrows: the next or previous radio is picked and focused, as in a native radio group. Each
- * radio but the checked one is out of the tab order, so Tab moves past the group in one step.
+ * The radio group's ← and →: the next or previous radio is picked and focused, stopping at the ends, so a pick never
+ * wraps round to Skip. ↑ and ↓ are left to the page, which moves between topics. Each radio but the checked one is
+ * out of the tab order, so Tab moves past the group in one step.
  */
 function radioKeys<T>(options: readonly T[], value: T, onChange: (v: T) => void) {
   return (e: React.KeyboardEvent<HTMLElement>) => {
-    const step =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
     const i = options.indexOf(value);
-    const next = (i + step + options.length) % options.length;
+    const next = Math.max(0, Math.min(options.length - 1, i + step));
     const option = options[next];
-    if (option === undefined) return;
+    if (option === undefined || next === i) return;
     onChange(option);
     const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
     radios[next]?.focus();
