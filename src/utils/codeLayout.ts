@@ -1,4 +1,5 @@
 import { lineFocusRanges } from '../../shared/focus.mjs';
+import { expandTerminalTabs } from '../../shared/terminal.mjs';
 import { fitLines, fitText, measure, type Fit } from '../../shared/textfit.mjs';
 import { CODE_READABLE_MIN, CODE_TAB_SIZE, contentBox } from '../components/theme';
 import { SLOTS, sized } from '../fit/slots';
@@ -49,7 +50,7 @@ const STATUS_LABEL: Record<Hunk['status'], string> = {
 const morphGutterW = (hunk: Hunk) => (hunk.status === 'source' ? SPLIT_GUTTER_W : MORPH_GUTTER_W);
 
 /** A code line with its tabs turned into spaces at CODE_TAB_SIZE stops, as the code is drawn. */
-function expandTabs(text: string): string {
+export function expandTabs(text: string): string {
   let out = '';
   for (const ch of text) out += ch === '\t' ? ' '.repeat(CODE_TAB_SIZE - (out.length % CODE_TAB_SIZE)) : ch;
   return out;
@@ -182,7 +183,7 @@ function layoutOutput(scene: CodeScene, x: number, width: number): OutputPaneLay
       ? []
       : step.output.split('\n').map((raw) => {
           const fit = fitText(
-            raw.replace(/\t/g, '  ').trimEnd(),
+            expandTerminalTabs(raw).trimEnd(),
             { ...sized(SLOTS.terminalOutput, inner), size: OUTPUT_FONT, min: OUTPUT_FONT },
             `steps[${k}].output`,
           );

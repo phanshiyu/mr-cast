@@ -38,6 +38,26 @@ const MIN_BODY: f64 = 0.5;
 const EXIT_FONT: f64 = 17.0;
 const EXIT_PAD: f64 = 13.0;
 const EXIT_GAP: f64 = 20.0;
+/// Columns between a terminal's tab stops.
+const TAB_STOP: usize = 8;
+
+/// A line of terminal output with each tab turned into spaces to the next tab stop, as a terminal shows it
+/// (`expandTerminalTabs`).
+pub fn expand_tabs(line: &str) -> String {
+    let mut out = String::new();
+    let mut col = 0;
+    for ch in line.chars() {
+        if ch == '\t' {
+            let n = TAB_STOP - col % TAB_STOP;
+            out.extend(std::iter::repeat_n(' ', n));
+            col += n;
+        } else {
+            out.push(ch);
+            col += 1;
+        }
+    }
+    out
+}
 
 // terminalCamera.ts
 const TYPE_CPS: f64 = 40.0;
@@ -160,7 +180,7 @@ fn attempt(scene: &TerminalScene, w: f64, size: f64) -> Layout {
         }
         let mut lines = Vec::new();
         for (l, raw) in output_lines(entry).into_iter().enumerate() {
-            let text = raw.replace('\t', "  ");
+            let text = expand_tabs(raw);
             let text = text.trim_end();
             let body = text.trim_start();
             let spaces = text.chars().count() - body.chars().count();

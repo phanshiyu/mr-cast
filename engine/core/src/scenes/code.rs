@@ -264,7 +264,7 @@ fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) ->
             let mut slot = Slot::named("terminalOutput", inner);
             slot.size = OUTPUT_FONT;
             slot.min = OUTPUT_FONT;
-            let fit = fit_text(raw.replace('\t', "  ").trim_end(), &slot);
+            let fit = fit_text(super::terminal::expand_tabs(raw).trim_end(), &slot);
             let h = fit.lines.len().max(1) as f64 * row_h;
             lines.push((k, fit, y as f32, h as f32));
             y += h;
