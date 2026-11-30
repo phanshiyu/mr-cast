@@ -118,6 +118,7 @@ function nodeTexts(nodes: readonly GraphNode[], w: number, diamond: number): Map
  * along u each layer takes what its own nodes need (Placed.uSize).
  */
 interface Axes {
+  direction: GraphDirection;
   /** Node extent across the layers. */
   V: number;
   /** Least gap between layers; a gap grows to hold its labels and group strips. */
@@ -137,6 +138,7 @@ interface Axes {
 function axesFor(direction: GraphDirection, nodeW: number, cellH: number): Axes {
   return direction === 'LR'
     ? {
+        direction,
         V: cellH,
         uGap: 280,
         vGap: 64,
@@ -147,6 +149,7 @@ function axesFor(direction: GraphDirection, nodeW: number, cellH: number): Axes 
         xy: (u, v) => ({ x: u, y: v }),
       }
     : {
+        direction,
         V: nodeW,
         uGap: 48,
         vGap: 56,
@@ -230,6 +233,56 @@ interface Placed {
   uSize: number;
   iu: number;
   iv: number;
+}
+
+/** Half the shape's extent along u and along v, and its centre. */
+function half(p: Placed, axes: Axes) {
+  return { hu: (p.uSize - 2 * p.iu) / 2, hv: (axes.V - 2 * p.iv) / 2, cu: p.u + p.uSize / 2, cv: p.v + axes.V / 2 };
+}
+
+/** Where the shape's outline crosses its side nearest v = 0, `du` along u from its centre. */
+function liftSide(p: Placed, axes: Axes, du: number): number {
+  const { hu, hv, cv } = half(p, axes);
+  const d = Math.abs(du);
+  const shape = shapeOf(p.node);
+  if (shape === 'decision') return cv - hv * Math.max(0, 1 - d / hu);
+  if (shape === 'terminal' && axes.direction === 'LR') {
+    const e = d - (hu - hv);
+    return e <= 0 ? cv - hv : cv - Math.sqrt(Math.max(0, hv * hv - e * e));
+  }
+  if (shape === 'terminal') return cv - hv + hu - Math.sqrt(Math.max(0, hu * hu - d * d));
+  return cv - hv;
+}
+
+/** Where the shape's outline crosses its far side along u, `dv` along v from its centre; the near side mirrors it. */
+function farSide(p: Placed, axes: Axes, dv: number): number {
+  const { hu, hv, cu } = half(p, axes);
+  const d = Math.abs(dv);
+  const shape = shapeOf(p.node);
+  if (shape === 'decision') return cu + hu * Math.max(0, 1 - d / hv);
+  if (shape === 'terminal' && axes.direction === 'LR') return cu + hu - hv + Math.sqrt(Math.max(0, hv * hv - d * d));
+  if (shape === 'terminal') {
+    const e = d - (hv - hu);
+    return e <= 0 ? cu + hu : cu + Math.sqrt(Math.max(0, hu * hu - e * e));
+  }
+  return cu + hu;
+}
+
+const nearSide = (p: Placed, axes: Axes, dv: number) => 2 * (p.u + p.uSize / 2) - farSide(p, axes, dv);
+
+/**
+ * How a back edge runs: out of its source and into its target through the side facing the lane (else through the
+ * layer's far or near side, when another node in the layer sits between it and the lane), along the lane at `lane`,
+ * with each end moved `out` and `into` along that side so ends that share a side keep apart.
+ */
+interface BackRoute {
+  outLift: boolean;
+  inLift: boolean;
+  lane: number;
+  out: number;
+  into: number;
+  runOut: number;
+  runIn: number;
 }
 
 /** Edges that close a cycle, found by DFS in input order so the result is deterministic. */
@@ -370,6 +423,16 @@ function tAtU(u0: number, u3: number, u: number): number {
 
 /** How many lanes out from the nodes a skip edge may go on either side before it gives up and shares. */
 const LANE_RANKS = 5;
+/** How far out from the nodes a back edge's lane runs at the least, and the room between two lanes side by side. */
+const BACK_LANE = 40;
+const BACK_STEP = 22;
+/** Room between the ends of edges that meet one side of a node, and between parallel edges. */
+const END_SPREAD = 30;
+const PARALLEL_GAP = 24;
+/** How far past the first or last layer a back edge runs when it leaves or enters through that side. */
+const END_RUN = 28;
+/** The radius of a back edge's corners. */
+const CORNER = 16;
 
 /**
  * Edges that skip layers would run underneath the nodes in between; each such edge routes along v through
@@ -427,14 +490,15 @@ function route(
   gaps: readonly number[],
   a: Placed,
   b: Placed,
-  all: readonly Placed[],
   lane: number | null,
+  parallel: number,
+  back: BackRoute | undefined,
   labelU: number,
 ): Curve {
   const { V, xy } = axes;
   if (b.layer > a.layer) {
-    const p0 = { x: a.u + a.uSize - a.iu, y: a.v + V / 2 };
-    const p3 = { x: b.u + b.iu, y: b.v + V / 2 };
+    const p0 = { x: farSide(a, axes, parallel), y: a.v + V / 2 + parallel };
+    const p3 = { x: nearSide(b, axes, parallel), y: b.v + V / 2 + parallel };
     if (lane !== null) {
       const g0 = gaps[a.layer]! / 2;
       const g1 = gaps[b.layer - 1]! / 2;
@@ -476,11 +540,54 @@ function route(
     const bulge = a.uSize / 2 + 10;
     return cubic(axes, p0, { x: p0.x + bulge, y: p0.y }, { x: p3.x + bulge, y: p3.y }, p3);
   }
-  const spanned = all.filter((n) => n.layer >= b.layer && n.layer <= a.layer);
-  const top = Math.min(...spanned.map((n) => n.v)) - LOOP_LIFT;
-  const p0 = { x: a.u + a.uSize / 2, y: a.v + a.iv };
-  const p3 = { x: b.u + b.uSize / 2, y: b.v + b.iv };
-  return cubic(axes, p0, { x: p0.x, y: top }, { x: p3.x, y: top }, p3);
+  const r = back!;
+  const ha = half(a, axes);
+  const hb = half(b, axes);
+  const pts: Pt[] = r.outLift
+    ? [
+        { x: ha.cu + r.out, y: liftSide(a, axes, r.out) },
+        { x: ha.cu + r.out, y: r.lane },
+      ]
+    : [
+        { x: farSide(a, axes, r.out), y: ha.cv + r.out },
+        { x: r.runOut, y: ha.cv + r.out },
+        { x: r.runOut, y: r.lane },
+      ];
+  const laneFrom = pts.length - 1;
+  if (r.inLift) pts.push({ x: hb.cu + r.into, y: r.lane }, { x: hb.cu + r.into, y: liftSide(b, axes, r.into) });
+  else
+    pts.push(
+      { x: r.runIn, y: r.lane },
+      { x: r.runIn, y: hb.cv + r.into },
+      { x: nearSide(b, axes, r.into), y: hb.cv + r.into },
+    );
+  const q = pts.map((p) => xy(p.x, p.y));
+  const [l0, l1] = [q[laneFrom]!, q[laneFrom + 1]!];
+  return rounded(q, (t) => ({ x: l0.x + (l1.x - l0.x) * t, y: l0.y + (l1.y - l0.y) * t }));
+}
+
+/** A polyline with rounded corners, its label on `at`. */
+function rounded(q: readonly Pt[], at: (t: number) => Pt): Curve {
+  const line = (a: Pt, b: Pt) => (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  let d = `M ${q[0]!.x} ${q[0]!.y}`;
+  const points: Pt[] = [];
+  let from = q[0]!;
+  for (let i = 1; i < q.length - 1; i++) {
+    const [prev, p, next] = [q[i - 1]!, q[i]!, q[i + 1]!];
+    const l0 = Math.hypot(p.x - prev.x, p.y - prev.y);
+    const l1 = Math.hypot(next.x - p.x, next.y - p.y);
+    const r = Math.min(CORNER, l0 / 2, l1 / 2);
+    const toward = (o: Pt, len: number) =>
+      len > 0 ? { x: p.x + ((o.x - p.x) * r) / len, y: p.y + ((o.y - p.y) * r) / len } : p;
+    const [s, e] = [toward(prev, l0), toward(next, l1)];
+    d += ` L ${s.x} ${s.y} C ${p.x} ${p.y}, ${p.x} ${p.y}, ${e.x} ${e.y}`;
+    points.push(...sample(line(from, s), 8), ...sample(bezier(s, p, p, e), 4));
+    from = e;
+  }
+  const last = q[q.length - 1]!;
+  d += ` L ${last.x} ${last.y}`;
+  points.push(...sample(line(from, last), 8));
+  return { d, points, at, t0: 0.5 };
 }
 
 interface Rect {
@@ -635,8 +742,39 @@ function layoutPass(
   // The group name sits above its nodes: along v left to right, along u top to bottom.
   const headV = direction === 'LR' ? GROUP_HEAD : 0;
   const headU = direction === 'TB' ? GROUP_HEAD : 0;
-  const hasBackward = valid.some((e) => back.has(e) || layer(e.to) < layer(e.from));
-  const top = PAD + (hasBackward ? LOOP_LIFT : 0);
+  const sizes = new Map(
+    valid.flatMap((e) =>
+      e.label ? [[e, labelSize(e.label, axes.labelChars, `edges[${edges.indexOf(e)}].label`)] as const] : [],
+    ),
+  );
+  // Back edges run along lanes out past the nodes' near side along v, the shortest innermost, each lane clear of the
+  // labels on the lanes inside it. An end leaves or enters through the side facing the lanes when no other node in its
+  // layer is in the way, else through the layer's far side (leaving) or near side (entering).
+  const span = (i: number) => layer(valid[i]!.from) - layer(valid[i]!.to);
+  const backward = valid
+    .map((_, i) => i)
+    .filter((i) => span(i) > 0)
+    .sort((x, y) => span(x) - span(y) || x - y);
+  const firstInLayer = (id: string) => columns[layer(id)]![0]?.id === id;
+  const need = (i: number) => {
+    const size = sizes.get(valid[i]!);
+    return size ? axes.labelV(size) / 2 : 0;
+  };
+  const laneOffset = new Map<number, number>();
+  backward.forEach((i, k) => {
+    const [hi, lo] = [layer(valid[i]!.from), layer(valid[i]!.to)];
+    let offset = Math.max(BACK_LANE, need(i) + LABEL_CLEAR);
+    for (const j of backward.slice(0, k))
+      if (layer(valid[j]!.to) <= hi && lo <= layer(valid[j]!.from))
+        offset = Math.max(offset, laneOffset.get(j)! + Math.max(need(i), need(j)) + BACK_STEP);
+    laneOffset.set(i, offset);
+  });
+  const reserve = Math.max(LOOP_LIFT, ...backward.map((i) => laneOffset.get(i)! + need(i) + LABEL_CLEAR));
+  const frontExtra = backward.some((i) => layer(valid[i]!.to) === 0 && !firstInLayer(valid[i]!.to)) ? END_RUN : 0;
+  const endExtra = backward.some((i) => layer(valid[i]!.from) === layerCount - 1 && !firstInLayer(valid[i]!.from))
+    ? END_RUN
+    : 0;
+  const top = PAD + (backward.length ? reserve : 0);
   const extent = (count: number) => count * V + (count - 1) * vGap;
   const trackCount = Math.max(...bands.map((b) => b.track)) + 1;
   let cursor = top;
@@ -653,11 +791,6 @@ function layoutPass(
   /** Along u, what group boxes take after layer `l` ends and before it starts. */
   const closing = (l: number) => (named.some((b) => b.last === l) ? GROUP_PAD : 0);
   const opening = (l: number) => (named.some((b) => b.first === l) ? GROUP_PAD + headU : 0);
-  const sizes = new Map(
-    valid.flatMap((e) =>
-      e.label ? [[e, labelSize(e.label, axes.labelChars, `edges[${edges.indexOf(e)}].label`)] as const] : [],
-    ),
-  );
   const gaps = Array.from({ length: layerCount - 1 }, (_, l) => {
     const between = valid.filter(
       (e) => sizes.has(e) && Math.min(layer(e.from), layer(e.to)) === l && Math.abs(layer(e.to) - layer(e.from)) === 1,
@@ -669,7 +802,7 @@ function layoutPass(
       (extra[l] ?? 0)
     );
   });
-  const uStart = [axes.uPad + opening(0)];
+  const uStart = [axes.uPad + opening(0) + frontExtra];
   gaps.forEach((gap, l) => uStart.push(uStart[l]! + uSizes[l]! + gap));
   const uOf = (l: number) => uStart[l]!;
   /** Midway between whatever closes the gap after layer `l` and whatever opens the next layer. */
@@ -742,9 +875,64 @@ function layoutPass(
   };
   const obstacles: Rect[] = [...all.map((p) => grow(shapeBox(p), 6)), ...groups.flatMap(groupObstacles)];
   const crowded = new Map<number, number>();
+  // Ends that share a side of a node keep apart: along the side facing the lanes, sources before targets and the
+  // inner lanes' sources first, so no lane crosses another's end; on a layer's far or near side, toward the lanes,
+  // clear of the forward edges at its middle.
+  const liftEnds = new Map<string, [number, boolean][]>();
+  const sideEnds = new Map<string, [number, boolean][]>();
+  for (const i of backward) {
+    for (const out of [true, false]) {
+      const id = out ? valid[i]!.from : valid[i]!.to;
+      const map = firstInLayer(id) ? liftEnds : sideEnds;
+      map.set(id, [...(map.get(id) ?? []), [i, out]]);
+    }
+  }
+  const endShift = new Map<string, number>();
+  const endKey = (i: number, out: boolean) => `${i}/${out}`;
+  for (const list of liftEnds.values()) {
+    const key = ([i, out]: [number, boolean]) => (out ? laneOffset.get(i)! : 1e9 - laneOffset.get(i)!);
+    list.sort((x, y) => key(x) - key(y));
+    list.forEach(([i, out], k) => endShift.set(endKey(i, out), (k - (list.length - 1) / 2) * END_SPREAD));
+  }
+  for (const list of sideEnds.values())
+    list.forEach(([i, out], k) => endShift.set(endKey(i, out), -(k + 1) * END_SPREAD));
+  const liftEdge = (p: Placed) => p.v - (bandOf(p.node).name !== null ? GROUP_PAD + headV : 0);
+  const clamp = (d: number, h: number) => Math.max(-0.6 * h, Math.min(0.6 * h, d));
+  const backRoutes = new Map(
+    backward.map((i): [number, BackRoute] => {
+      const [a, b] = ends[i]!;
+      const near = Math.min(...all.filter((n) => n.layer >= b.layer && n.layer <= a.layer).map(liftEdge));
+      const [ha, hb] = [half(a, axes), half(b, axes)];
+      const [outLift, inLift] = [firstInLayer(valid[i]!.from), firstInLayer(valid[i]!.to)];
+      return [
+        i,
+        {
+          outLift,
+          inLift,
+          lane: near - laneOffset.get(i)!,
+          out: clamp(endShift.get(endKey(i, true))!, outLift ? ha.hu : ha.hv),
+          into: clamp(endShift.get(endKey(i, false))!, inLift ? hb.hu : hb.hv),
+          runOut: a.u + a.uSize + (a.layer < gaps.length ? gaps[a.layer]! / 2 : END_RUN),
+          runIn: b.u - (b.layer > 0 ? gaps[b.layer - 1]! / 2 : END_RUN),
+        },
+      ];
+    }),
+  );
+  // Edges between the same two nodes the same way run side by side.
+  const parallel = valid.map(() => 0);
+  const pairs = new Map<string, number[]>();
+  valid.forEach((e, i) => {
+    if (ends[i]![1].layer <= ends[i]![0].layer) return;
+    const key = JSON.stringify([e.from, e.to]);
+    pairs.set(key, [...(pairs.get(key) ?? []), i]);
+  });
+  for (const list of pairs.values())
+    list.forEach((i, k) => {
+      parallel[i] = (k - (list.length - 1) / 2) * PARALLEL_GAP;
+    });
   const curves = valid.map((_, i) => {
     const [a, b] = ends[i]!;
-    return route(axes, gaps, a, b, all, lanes[i]!, labelU(Math.min(a.layer, b.layer)));
+    return route(axes, gaps, a, b, lanes[i]!, parallel[i]!, backRoutes.get(i), labelU(Math.min(a.layer, b.layer)));
   });
   const others = (i: number) => curves.flatMap((c, j) => (j === i ? [] : c.points));
   // Labels with the fewest clear spots go first, so a label that could sit anywhere along its edge
@@ -782,7 +970,12 @@ function layoutPass(
 
   const hasSameLayer = valid.some((e) => layer(e.to) === layer(e.from));
   const uSize =
-    uOf(layerCount - 1) + uSizes[layerCount - 1]! + closing(layerCount - 1) + axes.uPad + (hasSameLayer ? 80 : 0);
+    uOf(layerCount - 1) +
+    uSizes[layerCount - 1]! +
+    closing(layerCount - 1) +
+    axes.uPad +
+    endExtra +
+    (hasSameLayer ? 80 : 0);
   const vSize = Math.max(cursor + PAD, Math.max(...laneVs) + LANE_EDGE);
   const size = xy(uSize, vSize);
   const layout = {
