@@ -12,7 +12,7 @@ use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow};
 use crate::text::{Style, baseline_in, line_metrics, shape};
 use crate::textfit::{Slot, fit_lines, fit_text};
-use crate::theme::{ACCENT, BG, DEL, DEL_BG, MUTED, SURFACE, TEXT, content_box};
+use crate::theme::{ACCENT, BG, DEL, DEL_BG, MUTED, SURFACE, TEXT, WARN, content_box};
 use crate::timing::FPS;
 use serde_json::Value;
 use std::sync::Arc;
@@ -20,6 +20,12 @@ use tiny_skia::Pixmap;
 
 /// Mermaid lays text out at 16px; past this, small diagrams look blown up rather than legible.
 const MAX_UPSCALE: f64 = 1.9;
+/// Below this scale Mermaid's 16px text draws under 12px, too small to read: the scene says so under the diagram
+/// (bin/lib/validate.mjs `MERMAID_MIN_SCALE` warns on a flowchart it estimates past it).
+const MIN_LEGIBLE: f64 = 0.75;
+/// Room under a too-small diagram for that note.
+const NOTE_H: f64 = 44.0;
+const NOTE_SIZE: f32 = 22.0;
 
 #[allow(clippy::large_enum_variant)]
 enum Body {
@@ -28,14 +34,11 @@ enum Body {
         key: u64,
         w: f64,
         h: f64,
+        /// Said under a diagram shrunk past legible.
+        note: Option<String>,
     },
     /// A message card: a Mermaid error, or (`notice`) the browser player's note that it draws no Mermaid.
-    Error {
-        title: crate::textfit::Fit,
-        first: crate::textfit::Fit,
-        rest: Option<crate::textfit::Fit>,
-        notice: bool,
-    },
+    Error { title: crate::textfit::Fit, first: crate::textfit::Fit, rest: Option<crate::textfit::Fit>, notice: bool },
 }
 
 struct MermaidView {
@@ -81,6 +84,74 @@ fn measurement_policy() -> merman::svg::TextMeasurementPolicy {
     TextMeasurementPolicy::uniform(TextMeasurementProfile::new(identity, measurer))
 }
 
+/// The colours a diagram is drawn in.
+#[cfg(feature = "mermaid")]
+#[derive(Clone, Copy)]
+struct Theme {
+    palette: [&'static str; 8],
+    node: &'static str,
+    alt: &'static str,
+    deep: &'static str,
+    line: &'static str,
+    edge: &'static str,
+    accent: &'static str,
+    text: &'static str,
+    bg: &'static str,
+    add: &'static str,
+    del: &'static str,
+    warn: &'static str,
+    label_bg: &'static str,
+    note_bg: &'static str,
+    task_bg: &'static str,
+    done_bg: &'static str,
+    crit_bg: &'static str,
+}
+
+/// The palette's colours (src/components/theme.ts).
+#[cfg(feature = "mermaid")]
+const DEFAULT: Theme = Theme {
+    palette: ["#7c8cff", "#3ddc97", "#fbbf24", "#ff6b7a", "#5ec8f2", "#c084fc", "#f472b6", "#a3e635"],
+    node: "#1c2033",
+    alt: "#161a26",
+    deep: "#11131c",
+    line: "#aab2c8",
+    edge: "#3a3f52",
+    accent: "#7c8cff",
+    text: "#f2f4f8",
+    bg: "#07080c",
+    add: "#3ddc97",
+    del: "#ff6b7a",
+    warn: "#fbbf24",
+    label_bg: "#0d0f16",
+    note_bg: "#2a2414",
+    task_bg: "#2b3360",
+    done_bg: "#1f4a3a",
+    crit_bg: "#4a1f27",
+};
+
+/// The board's (look.rs): chalk on a dark board, green for what is normal and orange for the problem. The diagram is
+/// a picture, which the board's swap of the display list never reaches, so it is drawn in these from the start.
+#[cfg(feature = "mermaid")]
+const BOARD: Theme = Theme {
+    palette: ["#52d28a", "#f07b4c", "#ece9e0", "#a6a397", "#3f7a58", "#b45a37", "#7fc49c", "#6e6d66"],
+    node: "#20211d",
+    alt: "#1b1c18",
+    deep: "#121310",
+    line: "#a6a397",
+    edge: "#3a3b35",
+    accent: "#52d28a",
+    text: "#ece9e0",
+    bg: "#161714",
+    add: "#52d28a",
+    del: "#f07b4c",
+    warn: "#f07b4c",
+    label_bg: "#161714",
+    note_bg: "#2c2519",
+    task_bg: "#24402f",
+    done_bg: "#1f3a2a",
+    crit_bg: "#40261b",
+};
+
 #[cfg(feature = "mermaid")]
 fn render(code: &str) -> Result<(String, f64, f64), String> {
     use merman::svg::SvgPipeline;
@@ -88,9 +159,8 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
         MermaidEngine, OperationControl, RenderOutput, RenderRequest, Renderer, SourcePresentationConfig, SvgRequest,
     };
     let sans = "Inter Variable";
-    let palette = ["#7c8cff", "#3ddc97", "#fbbf24", "#ff6b7a", "#5ec8f2", "#c084fc", "#f472b6", "#a3e635"];
-    let (node, alt, deep, line, edge) = ("#1c2033", "#161a26", "#11131c", "#aab2c8", "#3a3f52");
-    let (accent, text, bg, add, del) = ("#7c8cff", "#f2f4f8", "#07080c", "#3ddc97", "#ff6b7a");
+    let t = if crate::look::board() { &BOARD } else { &DEFAULT };
+    let Theme { palette, node, alt, deep, line, edge, accent, text, bg, add, del, warn, .. } = *t;
     let mut map = serde_json::Map::new();
     map.insert("darkMode".into(), true.into());
     for (k, v) in [
@@ -113,15 +183,15 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
         ("nodeBorder", accent),
         ("clusterBkg", deep),
         ("clusterBorder", edge),
-        ("edgeLabelBackground", "#0d0f16"),
-        ("noteBkgColor", "#2a2414"),
+        ("edgeLabelBackground", t.label_bg),
+        ("noteBkgColor", t.note_bg),
         ("noteTextColor", text),
-        ("noteBorderColor", "#fbbf24"),
+        ("noteBorderColor", warn),
         ("sectionBkgColor", alt),
         ("altSectionBkgColor", bg),
         ("sectionBkgColor2", alt),
         ("gridColor", edge),
-        ("taskBkgColor", "#2b3360"),
+        ("taskBkgColor", t.task_bg),
         ("taskBorderColor", accent),
         ("taskTextColor", text),
         ("taskTextLightColor", text),
@@ -129,9 +199,9 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
         ("taskTextDarkColor", text),
         ("activeTaskBkgColor", accent),
         ("activeTaskBorderColor", accent),
-        ("doneTaskBkgColor", "#1f4a3a"),
+        ("doneTaskBkgColor", t.done_bg),
         ("doneTaskBorderColor", add),
-        ("critBkgColor", "#4a1f27"),
+        ("critBkgColor", t.crit_bg),
         ("critBorderColor", del),
         ("todayLineColor", del),
         ("pieOpacity", "0.92"),
@@ -146,6 +216,22 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
         ("labelColor", text),
         ("attributeBackgroundColorOdd", alt),
         ("attributeBackgroundColorEven", deep),
+        // A quadrant chart's quadrants, a shade apart, and its points in the accent.
+        ("quadrant1Fill", node),
+        ("quadrant2Fill", alt),
+        ("quadrant3Fill", deep),
+        ("quadrant4Fill", alt),
+        ("quadrant1TextFill", text),
+        ("quadrant2TextFill", text),
+        ("quadrant3TextFill", text),
+        ("quadrant4TextFill", text),
+        ("quadrantPointFill", accent),
+        ("quadrantPointTextFill", text),
+        ("quadrantXAxisTextFill", text),
+        ("quadrantYAxisTextFill", text),
+        ("quadrantTitleFill", text),
+        ("quadrantInternalBorderStrokeFill", edge),
+        ("quadrantExternalBorderStrokeFill", line),
     ] {
         map.insert(k.into(), v.into());
     }
@@ -157,6 +243,21 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
             map.insert(key, bg.into());
         }
     }
+    // An xy chart reads its colours from its own object: the scene's backdrop shows through, and bars and lines take
+    // the palette.
+    let mut xy = serde_json::Map::new();
+    xy.insert("backgroundColor".into(), "transparent".into());
+    for k in ["titleColor", "dataLabelColor", "legendTextColor", "xAxisTitleColor", "xAxisLabelColor"] {
+        xy.insert(k.into(), text.into());
+    }
+    for k in ["yAxisTitleColor", "yAxisLabelColor"] {
+        xy.insert(k.into(), text.into());
+    }
+    for k in ["xAxisTickColor", "xAxisLineColor", "yAxisTickColor", "yAxisLineColor"] {
+        xy.insert(k.into(), line.into());
+    }
+    xy.insert("plotColorPalette".into(), palette.join(",").into());
+    map.insert("xyChart".into(), serde_json::Value::Object(xy));
     let site = SourcePresentationConfig::from_value(serde_json::json!({
         "theme": "base", "fontFamily": sans, "themeVariables": serde_json::Value::Object(map),
         "gantt": { "useWidth": 1000, "fontSize": 16, "sectionFontSize": 16, "barHeight": 34, "barGap": 8 },
@@ -221,10 +322,18 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let body = match render(code) {
         Ok((svg, w, h)) => {
             let scale = (bw / w).min(bh / h).min(MAX_UPSCALE);
+            let small = scale < MIN_LEGIBLE;
+            let scale = if small { (bw / w).min((bh - NOTE_H) / h) } else { scale };
+            let note = small.then(|| {
+                format!(
+                    "Too large to read here: drawn at {}% of its size. Split it into smaller diagrams.",
+                    (scale * 100.0).round()
+                )
+            });
             let (pw, ph) = ((w * scale).round() as u32, (h * scale).round() as u32);
             let svg = sized(&svg, pw, ph);
             match raster_svg(&svg, pw, ph) {
-                Some(p) => Body::Diagram { pixmap: Arc::new(p), key: hash64(&svg), w: w * scale, h: h * scale },
+                Some(p) => Body::Diagram { pixmap: Arc::new(p), key: hash64(&svg), w: w * scale, h: h * scale, note },
                 None => error_body("Mermaid produced a diagram that cannot be drawn"),
             }
         }
@@ -276,14 +385,25 @@ impl SceneView for MermaidView {
     fn draw(&self, f: &Frame, dl: &mut DisplayList) {
         let enter = spring(f.frame - 4.0, FPS, Spring::damping(200.0));
         self.shell.draw(dl, f.frame, f.duration, None, |dl, bx| match &self.body {
-            Body::Diagram { pixmap, key, w, h } => {
-                let (x, y) = ((bx.w as f64 - w) / 2.0, (bx.h as f64 - h) / 2.0);
+            Body::Diagram { pixmap, key, w, h, note } => {
+                let room = bx.h as f64 - if note.is_some() { NOTE_H } else { 0.0 };
+                let (x, y) = ((bx.w as f64 - w) / 2.0, (room - h) / 2.0);
                 dl.save();
                 dl.fade(enter.min(1.0) as f32);
                 let s = interpolate(enter, &[0.0, 1.0], &[0.94, 1.0], CLAMP) as f32;
                 dl.scale_about(s, (x + w / 2.0) as f32, (y + h / 2.0) as f32);
                 dl.image(pixmap.clone(), *key, x as f32, y as f32, *w as f32, *h as f32);
                 dl.restore();
+                if let Some(n) = note {
+                    let st = Style::sans(500.0, NOTE_SIZE);
+                    let tw = crate::text::width(n, st);
+                    let lh = line_metrics(crate::text::Face::Sans, NOTE_SIZE).normal;
+                    let top = bx.h - NOTE_H as f32 + (NOTE_H as f32 - lh) / 2.0;
+                    dl.save();
+                    dl.fade(enter.min(1.0) as f32);
+                    dl.text(n, st, (bx.w - tw) / 2.0, top + baseline_in(crate::text::Face::Sans, NOTE_SIZE, lh), WARN);
+                    dl.restore();
+                }
             }
             Body::Error { title, first, rest, notice } => {
                 let (edge, glow) = if *notice { (MUTED, Color::TRANSPARENT) } else { (DEL, DEL_BG) };
