@@ -29,6 +29,19 @@ const CHALK_MUTED: Color = Color::rgba8(0xa6, 0xa3, 0x97, 1.0);
 const CHALK_FAINT: Color = Color::rgba8(0x6e, 0x6d, 0x66, 1.0);
 const PANEL: Color = Color::rgba8(0x20, 0x21, 0x1d, 1.0);
 
+/// The board's shades for the slices of a pie or the rows of a one-series chart, where its two colours would repeat
+/// after the first two: the chalk, then deeper and lighter green, orange and chalk, each told apart from the last.
+pub const SLICES: [Color; 8] = [
+    GREEN,
+    ORANGE,
+    CHALK,
+    CHALK_MUTED,
+    Color::rgba8(0x2a, 0x9d, 0x63, 1.0),
+    Color::rgba8(0xc2, 0x5a, 0x33, 1.0),
+    Color::rgba8(0xd8, 0xc9, 0xa0, 1.0),
+    Color::rgba8(0x9f, 0xe6, 0xbe, 1.0),
+];
+
 /// Each palette colour (src/components/theme.ts, tones.ts) and its colour on the board, by RGB.
 const SWAPS: &[([u8; 3], Color)] = &[
     ([0x7c, 0x8c, 0xff], GREEN),
