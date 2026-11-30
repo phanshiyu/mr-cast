@@ -43,6 +43,7 @@ export type MapItem =
 export declare const PROJECTIONS: Record<string, unknown>;
 export declare const MAP_SIDES: readonly string[];
 export declare const MIN_SPAN: number;
+export declare const MERCATOR_LATS: [number, number];
 export declare const LABEL_FONT: { family: 'sans'; weight: number; size: number };
 export declare const DOT_RADIUS: number;
 export declare function loadWorld(): Promise<void>;

@@ -22,6 +22,8 @@ const DEFAULT_PROJECTION = 'equal-earth';
 export const MAP_SIDES = ['right', 'left', 'above', 'below'];
 /** The narrowest view, in degrees: the 1:50m outline shows no more detail inside it. */
 export const MIN_SPAN = 0.5;
+/** The latitudes a Mercator map shows, south and north: it fits this band to the stage, and the poles are infinitely far. */
+export const MERCATOR_LATS = [-58, 84];
 /** How many degrees a view of a single point frames. */
 const POINT_SPAN = 8;
 /** Above this zoom on the whole world the scene draws the 1:50m outline instead of the 1:110m. */
@@ -343,8 +345,8 @@ export function mapProjection(scene, stage) {
     ? {
         type: 'MultiPoint',
         coordinates: [
-          [meridian - 179.9, -58],
-          [meridian + 179.9, 84],
+          [meridian - 179.9, MERCATOR_LATS[0]],
+          [meridian + 179.9, MERCATOR_LATS[1]],
         ],
       }
     : { type: 'Sphere' };
