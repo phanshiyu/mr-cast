@@ -398,7 +398,7 @@ const MODELS = {
     show: {
       prefixes: ['t:', 'b:', 'sd:'],
       what: 'part',
-      help: () => 'an item index, "note", the lead\'s field name, or a side "left" or "right"',
+      help: () => 'an item index or "a-b" range, "note", the lead\'s field name, or a side "left" or "right"',
     },
     tint: null,
     callout: false,
@@ -513,6 +513,12 @@ export const STATE_TYPES = Object.keys(MODELS);
 function oneKey(scene, ref, prefixes) {
   const keys = resolveRef(scene, ref);
   return keys?.length === 1 && prefixes.some((p) => keys[0].startsWith(p)) ? keys[0] : null;
+}
+
+/** Every item key `ref` names, such as each item of an "a-b" range, when all are of a kind in `prefixes`. */
+function someKeys(scene, ref, prefixes) {
+  const keys = resolveRef(scene, ref);
+  return keys?.length && keys.every((k) => prefixes.some((p) => k.startsWith(p))) ? keys : null;
 }
 
 // A trace draws during its own step only, so the next state starts with none.
@@ -823,18 +829,20 @@ export function walkStates(scene) {
     }
     for (const field of ['show', 'hide']) {
       for (const ref of refsOf(field)) {
-        const key = oneKey(scene, ref, model.show.prefixes);
+        const keys = someKeys(scene, ref, model.show.prefixes);
         const unclear = ambiguousIndex(scene, ref);
         if (unclear) problem(field, ref, unclear);
-        else if (!key)
+        else if (!keys)
           problem(
             field,
             ref,
             `names no ${model.show.what}; ${field} takes ${model.show.help(scene)}`,
             showNames(scene, model),
           );
-        else if (field === 'show') delete next.hidden[key];
-        else next.hidden[key] = true;
+        else
+          for (const key of keys)
+            if (field === 'show') delete next.hidden[key];
+            else next.hidden[key] = true;
       }
     }
     applyTints(step?.tint, next, problem);
