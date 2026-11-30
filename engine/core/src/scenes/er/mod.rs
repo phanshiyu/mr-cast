@@ -536,51 +536,56 @@ impl ErView {
         let highlight = rel.marks.highlighted() && change.is_none();
         dl.group(|dl| {
             dl.translate(routed.mid.x as f32, routed.mid.y as f32);
-            dl.fade((appear * em.opacity) as f32);
+            dl.fade(appear as f32);
             dl.scale_about(((0.9 + 0.1 * appear) * (1.0 + 0.06 * em.glow)) as f32, 0.0, 0.0);
             dl.translate(-w / 2.0, -h / 2.0);
-            let border = if g > 0.0 {
-                ACCENT
-            } else if change.is_some() || rel.marks.highlighted() {
-                color.alpha(0x88 as f32 / 255.0)
-            } else {
-                BORDER_STRONG
-            };
-            let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
-            if g > 0.0 {
-                style = style.shadow(Shadow::new(0.0, 0.0, 22.0 * g, ACCENT_GLOW));
-            } else if highlight {
-                style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
-            }
-            dl.rect(0.0, 0.0, w, h, style);
-            let (cx, cy) = (1.0 + 12.0, 1.0 + 4.0);
-            let cw = fit.width as f32;
-            draw_fit(
-                dl,
-                fit,
-                cx,
-                cy,
-                TextOpts { align: Align::Center, width: cw, line_height: lh, ..TextOpts::new(color) },
-            );
-            if change == Some("removed") {
-                let face: Face = fit.font.family.into();
-                let line_h = th / fit.lines.len().max(1) as f32;
-                for (k, line) in fit.lines.iter().enumerate() {
-                    let lw = drawn_width(fit, line, None);
-                    let base = cy + k as f32 * line_h + baseline_in(face, fit.size as f32, line_h);
-                    strike(
-                        dl,
-                        Style::new(face, fit.font.weight as f32, fit.size as f32),
-                        cx + (cw - lw) / 2.0,
-                        base,
-                        lw,
-                        color,
-                        None,
-                    );
+            // An opaque backing, so a dimmed label dims its border and text, never lets its edge show through.
+            dl.rect(0.0, 0.0, w, h, BoxStyle::fill(Color::css("#0d0f16")).radius(10.0));
+            dl.group(|dl| {
+                dl.fade(em.opacity as f32);
+                let border = if g > 0.0 {
+                    ACCENT
+                } else if change.is_some() || rel.marks.highlighted() {
+                    color.alpha(0x88 as f32 / 255.0)
+                } else {
+                    BORDER_STRONG
+                };
+                let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
+                if g > 0.0 {
+                    style = style.shadow(Shadow::new(0.0, 0.0, 22.0 * g, ACCENT_GLOW));
+                } else if highlight {
+                    style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
                 }
-            }
-            let badges = badges_of(&rel.marks, false);
-            corner_badges(dl, &badges, 12.0, w + 4.0, -19.0, 1.0);
+                dl.rect(0.0, 0.0, w, h, style);
+                let (cx, cy) = (1.0 + 12.0, 1.0 + 4.0);
+                let cw = fit.width as f32;
+                draw_fit(
+                    dl,
+                    fit,
+                    cx,
+                    cy,
+                    TextOpts { align: Align::Center, width: cw, line_height: lh, ..TextOpts::new(color) },
+                );
+                if change == Some("removed") {
+                    let face: Face = fit.font.family.into();
+                    let line_h = th / fit.lines.len().max(1) as f32;
+                    for (k, line) in fit.lines.iter().enumerate() {
+                        let lw = drawn_width(fit, line, None);
+                        let base = cy + k as f32 * line_h + baseline_in(face, fit.size as f32, line_h);
+                        strike(
+                            dl,
+                            Style::new(face, fit.font.weight as f32, fit.size as f32),
+                            cx + (cw - lw) / 2.0,
+                            base,
+                            lw,
+                            color,
+                            None,
+                        );
+                    }
+                }
+                let badges = badges_of(&rel.marks, false);
+                corner_badges(dl, &badges, 12.0, w + 4.0, -19.0, 1.0);
+            });
         });
     }
 }

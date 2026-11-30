@@ -310,44 +310,49 @@ impl GraphView {
         let g = em.glow as f32;
         dl.group(|dl| {
             dl.translate(label.x as f32, label.y as f32);
-            dl.fade((appear * em.opacity) as f32);
+            dl.fade(appear as f32);
             dl.scale_about(((0.9 + 0.1 * appear) * (1.0 + 0.06 * em.glow)) as f32, 0.0, 0.0);
             dl.translate(-w / 2.0, -h / 2.0);
-            let border = if g > 0.0 {
-                ACCENT
-            } else if change.is_some() || highlight || tinted.is_some() {
-                color.alpha(0x99 as f32 / 255.0)
-            } else {
-                BORDER_STRONG
-            };
-            let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
-            if g > 0.0 {
-                style = style.shadow(Shadow::new(0.0, 0.0, 22.0 * g, ACCENT_GLOW));
-            } else if highlight {
-                style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
-            }
-            dl.rect(0.0, 0.0, w, h, style);
-            let ink = if g > 0.0 && change.is_none() { TEXT } else { color };
-            let (cx, cy) = (1.0 + layout::LABEL_PAD.0 as f32, 1.0 + layout::LABEL_PAD.1 as f32);
-            let cw = fit.width as f32;
-            draw_fit(dl, fit, cx, cy, TextOpts { align: Align::Center, width: cw, ..TextOpts::new(ink) });
-            if change.map(|_| edge.change.as_deref()) == Some(Some("removed")) {
-                let lh = fit.size as f32 * fit.line_height as f32;
-                let face: Face = fit.font.family.into();
-                for (k, line) in fit.lines.iter().enumerate() {
-                    let lw = drawn_width(fit, line, None);
-                    let base = cy + k as f32 * lh + baseline_in(face, fit.size as f32, lh);
-                    strike(
-                        dl,
-                        Style::new(face, fit.font.weight as f32, fit.size as f32),
-                        cx + (cw - lw) / 2.0,
-                        base,
-                        lw,
-                        ink,
-                        None,
-                    );
+            // An opaque backing, so a dimmed label dims its border and text, never lets its edge show through.
+            dl.rect(0.0, 0.0, w, h, BoxStyle::fill(Color::css("#0d0f16")).radius(10.0));
+            dl.group(|dl| {
+                dl.fade(em.opacity as f32);
+                let border = if g > 0.0 {
+                    ACCENT
+                } else if change.is_some() || highlight || tinted.is_some() {
+                    color.alpha(0x99 as f32 / 255.0)
+                } else {
+                    BORDER_STRONG
+                };
+                let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
+                if g > 0.0 {
+                    style = style.shadow(Shadow::new(0.0, 0.0, 22.0 * g, ACCENT_GLOW));
+                } else if highlight {
+                    style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
                 }
-            }
+                dl.rect(0.0, 0.0, w, h, style);
+                let ink = if g > 0.0 && change.is_none() { TEXT } else { color };
+                let (cx, cy) = (1.0 + layout::LABEL_PAD.0 as f32, 1.0 + layout::LABEL_PAD.1 as f32);
+                let cw = fit.width as f32;
+                draw_fit(dl, fit, cx, cy, TextOpts { align: Align::Center, width: cw, ..TextOpts::new(ink) });
+                if change.map(|_| edge.change.as_deref()) == Some(Some("removed")) {
+                    let lh = fit.size as f32 * fit.line_height as f32;
+                    let face: Face = fit.font.family.into();
+                    for (k, line) in fit.lines.iter().enumerate() {
+                        let lw = drawn_width(fit, line, None);
+                        let base = cy + k as f32 * lh + baseline_in(face, fit.size as f32, lh);
+                        strike(
+                            dl,
+                            Style::new(face, fit.font.weight as f32, fit.size as f32),
+                            cx + (cw - lw) / 2.0,
+                            base,
+                            lw,
+                            ink,
+                            None,
+                        );
+                    }
+                }
+            });
         });
     }
 
