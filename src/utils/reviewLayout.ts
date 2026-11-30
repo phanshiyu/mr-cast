@@ -49,7 +49,8 @@ function attempt(findings: readonly Finding[], written: readonly Finding[], widt
     const k = `findings[${written.indexOf(finding)}]`;
     const where = fitTextAt(locations[i]!, sized(SLOTS.findingWhere, whereW), `${k}.file`, whereFont);
     const claim = fitTextAt(finding.claim, sized(SLOTS.findingClaim, claimW), `${k}.claim`, font);
-    const h = Math.max(1, claim.lines.length) * lineHeight + 2 * pad;
+    // A long file:line wraps, and its row grows to hold it.
+    const h = Math.max(Math.max(1, claim.lines.length) * lineHeight, where.height) + 2 * pad;
     const row = { finding, y, h, where, claim };
     y += h + ROW_GAP;
     return row;
