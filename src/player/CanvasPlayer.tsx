@@ -20,6 +20,30 @@ const loadWasm = () => {
   return wasm;
 };
 
+/** Each of the run's pictures as straight RGBA rows; one that will not load or decode is left out (a placeholder). */
+async function loadPictures(w: VideoPlayerProps['walkthrough']) {
+  const base = w.imageBaseUrl;
+  if (base === undefined || !w.images) return [];
+  const loaded = await Promise.all(
+    Object.entries(w.images).map(async ([src, entry]) => {
+      try {
+        const res = await fetch(base + entry.file);
+        if (!res.ok) return null;
+        const bitmap = await createImageBitmap(await res.blob());
+        const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = c.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(bitmap, 0, 0);
+        const { data } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+        return { src, width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return loaded.filter((p) => p !== null);
+}
+
 /** How far a clip may drift from the frame clock before it is moved back. */
 const DRIFT_S = 0.08;
 
@@ -238,6 +262,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
       pause,
       toggle: () => (clock.current.playing ? pause() : play()),
       getCurrentFrame: () => clock.current.frame,
+      isPlaying: () => clock.current.playing,
       addEventListener: (type: PlayerEvent, l: PlayerListener) => {
         events.set(type, (events.get(type) ?? new Set()).add(l));
       },
@@ -278,6 +303,16 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
           setError(String(err));
           return;
         }
+        const player = engine.current.player;
+        // The engine reads no files: the run's pictures are decoded here and handed over, then the scenes are
+        // prepared again and the frame redrawn. Until then an image scene draws its placeholder.
+        void loadPictures(walkthrough).then((pictures) => {
+          if (!live || engine.current?.player !== player || !pictures.length) return;
+          for (const p of pictures) player.addPicture(p.src, p.width, p.height, p.rgba);
+          player.refresh();
+          draw.current.frame = -1;
+          paint(clock.current.frame);
+        });
         draw.current.frame = -1;
         paint(clock.current.frame);
         // The first load may autoplay; a reload plays again only if it was playing.
@@ -384,29 +419,34 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
         >
           {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
-        <button
-          type="button"
-          onClick={toggleMute}
-          aria-label={silent ? 'Unmute' : 'Mute'}
-          className="shrink-0 rounded p-1 hover:bg-white/10"
-        >
-          {silent ? <VolumeX size={20} /> : <Volume2 size={20} />}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={muted ? 0 : volume}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (v > 0) lastVolume.current = v;
-            setVolume(v);
-            setMuted(v === 0);
-          }}
-          aria-label="Volume"
-          className="hidden w-20 shrink-0 accent-indigo-400 sm:block"
-        />
+        {/* A silent video (--no-voice, or a voice that failed) has no sound to turn up or down. */}
+        {audios.length ? (
+          <>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={silent ? 'Unmute' : 'Mute'}
+              className="shrink-0 rounded p-1 hover:bg-white/10"
+            >
+              {silent ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v > 0) lastVolume.current = v;
+                setVolume(v);
+                setMuted(v === 0);
+              }}
+              aria-label="Volume"
+              className="hidden w-20 shrink-0 accent-indigo-400 sm:block"
+            />
+          </>
+        ) : null}
         <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-slate-200">
           {formatTime(frame)} / {formatTime(total)}
         </span>

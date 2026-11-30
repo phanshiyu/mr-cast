@@ -23,8 +23,19 @@ const MAX_UPSCALE: f64 = 1.9;
 
 #[allow(clippy::large_enum_variant)]
 enum Body {
-    Diagram { pixmap: Arc<Pixmap>, key: u64, w: f64, h: f64 },
-    Error { title: crate::textfit::Fit, first: crate::textfit::Fit, rest: Option<crate::textfit::Fit> },
+    Diagram {
+        pixmap: Arc<Pixmap>,
+        key: u64,
+        w: f64,
+        h: f64,
+    },
+    /// A message card: a Mermaid error, or (`notice`) the browser player's note that it draws no Mermaid.
+    Error {
+        title: crate::textfit::Fit,
+        first: crate::textfit::Fit,
+        rest: Option<crate::textfit::Fit>,
+        notice: bool,
+    },
 }
 
 struct MermaidView {
@@ -176,8 +187,11 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
 
 #[cfg(not(feature = "mermaid"))]
 fn render(_code: &str) -> Result<(String, f64, f64), String> {
-    Err("This player draws no Mermaid diagrams.\nRender the video with the mr-cast engine to see this one.".into())
+    Err(String::new())
 }
+
+/// The browser player's build has no Mermaid: its card says so calmly, and names the command that draws the scene.
+const DRAWS_MERMAID: bool = cfg!(feature = "mermaid");
 
 /// The root `<svg>` sized to fill the raster, as `sizedSvg` does.
 fn sized(svg: &str, w: u32, h: u32) -> String {
@@ -214,12 +228,24 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                 None => error_body("Mermaid produced a diagram that cannot be drawn"),
             }
         }
+        Err(_) if !DRAWS_MERMAID => message_body(
+            "Not drawn in the browser player",
+            &format!(
+                "This scene is a Mermaid diagram, which only the video renderer draws.\nRun mr-cast still {} or mr-cast render to see it.",
+                input.index
+            ),
+            true,
+        ),
         Err(m) => error_body(&m),
     };
     Ok(Box::new(MermaidView { shell, body }))
 }
 
 fn error_body(message: &str) -> Body {
+    message_body("Mermaid diagram failed to render", message, false)
+}
+
+fn message_body(heading: &str, message: &str, notice: bool) -> Body {
     let mut lines = message.trim().split('\n');
     let first = lines.next().unwrap_or("Unknown Mermaid error").to_string();
     let rest: Vec<String> = lines.map(String::from).collect();
@@ -243,7 +269,7 @@ fn error_body(message: &str) -> Body {
         slot.line_height = 1.45;
         fit_lines(&rest, &slot, 220.0)
     });
-    Body::Error { title: fit_text("Mermaid diagram failed to render", &title), first: fit_text(&first, &head), rest }
+    Body::Error { title: fit_text(heading, &title), first: fit_text(&first, &head), rest, notice }
 }
 
 impl SceneView for MermaidView {
@@ -259,7 +285,8 @@ impl SceneView for MermaidView {
                 dl.image(pixmap.clone(), *key, x as f32, y as f32, *w as f32, *h as f32);
                 dl.restore();
             }
-            Body::Error { title, first, rest } => {
+            Body::Error { title, first, rest, notice } => {
+                let (edge, glow) = if *notice { (MUTED, Color::TRANSPARENT) } else { (DEL, DEL_BG) };
                 let w = 1200.0f32;
                 let inner = |fit: &crate::textfit::Fit| fit_height(fit, LineHeight::Fit);
                 let mut h = 40.0 + 40.0 + 4.0 + inner(title) + 16.0 + inner(first);
@@ -274,16 +301,17 @@ impl SceneView for MermaidView {
                     y,
                     w,
                     h,
-                    BoxStyle::fill(SURFACE).radius(24.0).border(DEL, 2.0).shadow(Shadow {
+                    BoxStyle::fill(SURFACE).radius(24.0).border(edge, 2.0).shadow(Shadow {
                         dx: 0.0,
                         dy: 0.0,
                         blur: 0.0,
                         spread: 6.0,
-                        color: DEL_BG,
+                        color: glow,
                     }),
                 );
                 let mut top = y + 2.0 + 40.0;
-                top += draw_fit(dl, title, x + 2.0 + 48.0, top, TextOpts::new(DEL)) + 16.0;
+                top +=
+                    draw_fit(dl, title, x + 2.0 + 48.0, top, TextOpts::new(if *notice { ACCENT } else { DEL })) + 16.0;
                 top += draw_fit(dl, first, x + 2.0 + 48.0, top, TextOpts::new(TEXT));
                 if let Some(r) = rest {
                     draw_fit(dl, r, x + 2.0 + 48.0, top + 24.0, TextOpts::new(MUTED));

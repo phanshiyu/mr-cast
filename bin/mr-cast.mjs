@@ -827,12 +827,15 @@ async function play(argv) {
       project = await loadProject(dir, settings);
     } catch (err) {
       log(`mr-cast: ${file} changed · ${err.message}`);
-      return;
+      return { problems: [err.message] };
     }
     log(`mr-cast: ${file} changed`);
     for (const l of project.lines) log(`  ${l}`);
-    if (file !== 'storyboard.json' || project.result.errors.length) return;
+    if (file !== 'storyboard.json') return;
+    // The page keeps showing the last good storyboard; it is told why, so the edit does not look ignored.
+    if (project.result.errors.length) return { problems: project.lines.slice(0, 6) };
     await serving.edit(project.raw, project.storyboard);
+    return { problems: [] };
   };
 
   reportPace(serving.voiceover());

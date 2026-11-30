@@ -13,6 +13,8 @@ declare module 'mrc-wasm' {
     width(): number;
     height(): number;
     pixelsPtr(): number;
+    addPicture(src: string, width: number, height: number, rgba: Uint8Array): boolean;
+    refresh(): void;
   }
   export default function init(): Promise<{ memory: WebAssembly.Memory }>;
 }

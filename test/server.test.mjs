@@ -98,3 +98,38 @@ test("a run's missing optional data file is a 204, and an unknown one stays a 40
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a data change the caller rejects reaches the page as a problems event, before the reload', async () => {
+  const { startServer } = await import('../bin/lib/server.mjs');
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'index.html'), '<html></html>');
+  const server = await startServer({
+    distDir: dir,
+    dataDir: dir,
+    port: 0,
+    onDataChange: async () => ({ problems: ['✗ scenes[0].hunkId: no hunk h99'] }),
+  });
+  const ac = new AbortController();
+  try {
+    const res = await fetch(`${server.url}/events`, { signal: ac.signal });
+    const reader = res.body.getReader();
+    let seen = '';
+    const until = async (text) => {
+      while (!seen.includes(text)) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        seen += new TextDecoder().decode(value);
+      }
+    };
+    await until(': connected');
+    fs.writeFileSync(path.join(dir, 'storyboard.json'), '{}');
+    await until('event: change');
+    const problems = seen.indexOf('event: problems');
+    assert.ok(problems >= 0 && problems < seen.indexOf('event: change'), seen);
+    assert.match(seen, /data: \["✗ scenes\[0\]\.hunkId: no hunk h99"\]/);
+  } finally {
+    ac.abort();
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

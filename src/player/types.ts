@@ -11,6 +11,7 @@ export interface PlayerHandle {
   toggle(): void;
   pause(): void;
   getCurrentFrame(): number;
+  isPlaying(): boolean;
   addEventListener(type: PlayerEvent, listener: PlayerListener): void;
   removeEventListener(type: PlayerEvent, listener: PlayerListener): void;
 }

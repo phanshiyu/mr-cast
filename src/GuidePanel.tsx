@@ -1,4 +1,4 @@
-import { BookOpenCheck, Check, Circle } from 'lucide-react';
+import { BookOpenCheck, Check, ChevronUp, Circle } from 'lucide-react';
 import { NOT_STATED, type GuidePanel as Guide } from '../shared/guide.mjs';
 
 /**
@@ -7,16 +7,33 @@ import { NOT_STATED, type GuidePanel as Guide } from '../shared/guide.mjs';
  * tells each; then the places to open first, and the questions for the author. It is part of the page, not of the
  * composition, so the rendered MP4 never has it.
  */
-export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene: number) => void }> = ({
-  guide,
-  scene,
-  onScene,
-}) => (
-  <section aria-label="Guide to this change" className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
-    <h2 className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-      <BookOpenCheck size={15} className="text-indigo-300" />
-      Guide
-    </h2>
+export const GuidePanel: React.FC<{
+  guide: Guide;
+  scene: number;
+  onScene: (scene: number) => void;
+  /** Hides the panel; the G key does the same, and a Show button takes its place. */
+  onHide: () => void;
+  ref?: React.Ref<HTMLElement>;
+}> = ({ guide, scene, onScene, onHide, ref }) => (
+  <section
+    ref={ref}
+    aria-label="Guide to this change"
+    className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4"
+  >
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+        <BookOpenCheck size={15} className="text-indigo-300" />
+        Guide
+      </h2>
+      <button
+        type="button"
+        onClick={onHide}
+        aria-expanded={true}
+        className="flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200"
+      >
+        <ChevronUp size={13} /> Hide
+      </button>
+    </div>
     <div className="grid gap-x-8 gap-y-4 xl:grid-cols-2">
       <ol className="flex flex-col gap-1">
         {guide.questions.map((q) => {
@@ -93,7 +110,7 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
               {guide.decisions.map((d) => (
                 <li key={d.text}>
                   <span
-                    className={d.kind === 'mine' ? 'block text-xs text-amber-300/90' : 'block text-xs text-slate-400'}
+                    className={`block text-xs [overflow-wrap:anywhere] ${d.kind === 'mine' ? 'text-amber-300/90' : 'text-slate-400'}`}
                   >
                     {d.lead}
                   </span>

@@ -173,7 +173,8 @@ function listen(server, port) {
 
 /**
  * Serve the player from `distDir` and live data from `dataDir`.
- * `onDataChange(fileName)` runs (debounced, one batch at a time, awaited) before clients are told to reload. When
+ * `onDataChange(fileName)` runs (debounced, one batch at a time, awaited) before clients are told to reload; it may
+ * return `{ problems }`, the lines that keep the page on its last good storyboard ([] once it is good again). When
  * `holding()` is true once the batch is done, clients are told only that an update is coming, and the caller reloads
  * them later with `reload()`.
  * `getVoiceover()` is the voiceover the player should use, or null for silent scenes. `getStoryboard()`, when given,
@@ -348,13 +349,18 @@ export async function startServer({
       const changed = [...pending];
       pending.clear();
       handling = handling.then(async () => {
+        // The last word on the storyboard in this batch: the problems that keep the page on its last good version
+        // (an empty list once it is good again), sent to the page as a `problems` event.
+        let problems = null;
         for (const f of changed) {
           try {
-            await onDataChange?.(f);
+            const result = await onDataChange?.(f);
+            if (Array.isArray(result?.problems)) problems = result.problems;
           } catch (err) {
             console.error(`mr-cast: ${f} changed · ${err.message}`);
           }
         }
+        if (problems) broadcast(`event: problems\ndata: ${JSON.stringify(problems.map(String))}\n\n`);
         // Asked only now: a voicing can finish, or be superseded, while the batch is handled.
         broadcast(holding?.() ? 'event: updating\ndata: updating\n\n' : 'event: change\ndata: change\n\n');
       });

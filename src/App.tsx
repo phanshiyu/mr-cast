@@ -225,6 +225,8 @@ export const App: React.FC = () => {
   const [tab, setTab] = useState<Tab>(() => (onPlanPath() ? 'plan' : 'video'));
   const [updating, setUpdating] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
+  // Why the last edit was not taken: the page keeps the last good storyboard and says so.
+  const [problems, setProblems] = useState<string[]>([]);
   const token = useMemo(urlToken, []);
   // Each load's number: a slow load that finishes after a newer one is dropped, so the newest data stays on screen.
   const loads = useRef(0);
@@ -246,6 +248,14 @@ export const App: React.FC = () => {
     let lost = false;
     events.addEventListener('change', () => void reload());
     events.addEventListener('updating', () => setUpdating(true));
+    events.addEventListener('problems', (e) => {
+      try {
+        const lines: unknown = JSON.parse((e as MessageEvent<string>).data);
+        setProblems(Array.isArray(lines) ? lines.map(String) : []);
+      } catch {
+        setProblems([]);
+      }
+    });
     // The browser retries a dropped stream on its own; the page says live reload is off until it is back,
     // then loads again, since files may have changed while no one was told.
     events.addEventListener('error', () => {
@@ -316,15 +326,33 @@ export const App: React.FC = () => {
     () => Boolean(shown?.storyboard.scenes.some((s) => s.type === 'reading' && !s.items?.length)),
     [shown],
   );
+  // The guide is a branch video's: an explanation or a quick video has no brief that validate checked.
+  const branchVideo = ready?.meta?.mode !== 'explain' && !ready?.meta?.quick;
   const guide = useMemo(
-    () => (shown && ready?.settings?.audience !== 'preread' ? guidePanel(shown.storyboard, shown.hunks) : null),
-    [shown, ready?.settings?.audience],
+    () =>
+      shown && branchVideo && ready?.settings?.audience !== 'preread'
+        ? guidePanel(shown.storyboard, shown.hunks)
+        : null,
+    [shown, branchVideo, ready?.settings?.audience],
   );
   const [guideOpen, setGuideOpen] = useState(true);
+  const guideRef = useRef<HTMLElement>(null);
+  const showGuideRef = useRef<HTMLButtonElement>(null);
+  /** Shows or hides the guide; focus inside the panel moves to the button that brings it back, not to the page. */
+  const toggleGuide = useCallback(() => {
+    const inside = Boolean(guideRef.current?.contains(document.activeElement));
+    setGuideOpen((open) => !open);
+    if (inside) requestAnimationFrame(() => showGuideRef.current?.focus());
+  }, []);
   const seekChapter = useCallback(
     (index: number) => {
       const target = chapters[Math.max(0, Math.min(chapters.length - 1, index))];
-      if (target) playerRef.current?.seekTo(target.from);
+      if (!target) return;
+      // A chapter starts with its build, so the first frame is still empty: paused, the player shows the chapter
+      // built, where its voice starts; playing, it starts from the beginning.
+      const built = Math.max(0, (target.segments[0]?.voiceFrom ?? 0) - 1);
+      const player = playerRef.current;
+      player?.seekTo(player.isPlaying() ? target.from : target.from + Math.min(built, target.durationInFrames - 1));
     },
     [chapters],
   );
@@ -362,12 +390,19 @@ export const App: React.FC = () => {
         seekChapter(current + 1);
       } else if (key === 'g' && guide) {
         e.preventDefault();
-        setGuideOpen((open) => !open);
+        toggleGuide();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [current, seekChapter, view, guide]);
+  }, [current, seekChapter, view, guide, toggleGuide]);
+
+  // The active chapter stays in view in the chapter list, however long it is.
+  const chapterList = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const item = chapterList.current?.children[current];
+    if (item instanceof HTMLElement) item.scrollIntoView({ block: 'nearest' });
+  }, [current]);
 
   if (state.status === 'loading') {
     return <div className="flex h-screen items-center justify-center text-sm text-slate-400">Loading walkthrough…</div>;
@@ -375,6 +410,11 @@ export const App: React.FC = () => {
   if (voicing) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-2 p-8 text-center" aria-live="polite">
+        {disconnected ? (
+          <div className="mb-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs text-amber-200">
+            Disconnected from mr-cast, live reload is off
+          </div>
+        ) : null}
         <div className="text-base text-slate-200">Making the voice-over…</div>
         <div className="text-sm text-slate-400">
           The video starts here once every scene is voiced. The terminal shows how far it is.
@@ -487,6 +527,19 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {problems.length ? (
+          <div
+            role="alert"
+            className="mx-6 mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-100"
+          >
+            storyboard.json has errors, so this is the last good version.
+            <ul className="mt-1 font-mono text-xs text-amber-100/90 [overflow-wrap:anywhere]">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="flex flex-1 flex-col gap-6 p-6 lg:flex-row">
           {/* The video comes first in the page, so on a small screen it is on screen when the page opens and is the
               first thing Tab reaches; on a wide one the chapter list is drawn to its left. */}
@@ -507,7 +560,20 @@ export const App: React.FC = () => {
               </CanvasPlayer>
             </div>
             <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
-            {guide && guideOpen ? <GuidePanel guide={guide} scene={current} onScene={seekChapter} /> : null}
+            {guide && guideOpen ? (
+              <GuidePanel ref={guideRef} guide={guide} scene={current} onScene={seekChapter} onHide={toggleGuide} />
+            ) : null}
+            {guide && !guideOpen ? (
+              <button
+                ref={showGuideRef}
+                type="button"
+                onClick={toggleGuide}
+                aria-expanded={false}
+                className="self-start rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300 hover:bg-white/10"
+              >
+                Show the guide
+              </button>
+            ) : null}
             {reading && !(guide && guideOpen && readingFromBrief) ? (
               <ReadingPanel order={reading} onScene={seekChapter} />
             ) : null}
@@ -526,9 +592,14 @@ export const App: React.FC = () => {
             </footer>
           </main>
 
-          <nav className="lg:order-first lg:w-72 lg:shrink-0">
-            <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Chapters</div>
-            <ol className="flex flex-col gap-1.5">
+          {/* On a wide screen the list keeps beside the video and scrolls on its own, so picking a late chapter
+              never scrolls the video off screen. */}
+          <nav
+            aria-label="Chapters"
+            className="lg:order-first lg:sticky lg:top-0 lg:max-h-screen lg:w-72 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:py-1"
+          >
+            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Chapters</h2>
+            <ol ref={chapterList} className="flex flex-col gap-1.5">
               {chapters.map((c) => {
                 const Icon = typeIcon[c.scene.type];
                 const isActive = c.index === current;
@@ -680,9 +751,26 @@ const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: 
   const { index, text, word } = spokenAt(segments, frameInScene);
   // Before the first voice starts no word is being said, so none is marked.
   const current = frameInScene < (segments[index]?.voiceFrom ?? 0) ? -1 : word;
-  const { words, lines } = captionPage(text, current, 90);
+  // Each page holds two lines as wide as the bar, so a narrow bar pages sooner rather than wrapping a line into
+  // orphan words; the bar keeps the height of those two lines, so the panels below it do not jump.
+  const bar = useRef<HTMLDivElement>(null);
+  const [chars, setChars] = useState(90);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      // About 10 px a character at this size, less the padding.
+      if (entry) setChars(Math.max(20, Math.min(90, Math.floor((entry.contentRect.width - 8) / 10.5))));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { words, lines } = captionPage(text, current, chars);
   return (
-    <div className="min-h-[5.5rem] rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4 text-center text-lg leading-relaxed">
+    <div
+      ref={bar}
+      className="min-h-[5.5rem] rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-center text-base leading-relaxed sm:px-6 sm:text-lg"
+    >
       {lines.map((line, li) => (
         <div key={li}>
           {line.map((wi) => (

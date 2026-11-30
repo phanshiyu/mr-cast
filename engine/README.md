@@ -105,6 +105,7 @@ flowchart TB
   engine-cli --> core-script
   engine-cli --> dizione
   engine-wasm --> core-api
+  engine-wasm --> core-script
   page --> engine-wasm
   core-composition ~~~ core-scene-types
   core-drawing ~~~ core-model
