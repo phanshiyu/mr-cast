@@ -209,11 +209,18 @@ pub fn source_line(scene: &Value, hunks: &std::collections::HashMap<String, crat
     })
 }
 
-/// Draws a source line fit at the top right of the frame.
-pub fn draw_source_line(dl: &mut DisplayList, fit: &Fit) {
+/// How much a scene's corner tag shows at `frame`: in as the scene enters, out as it leaves.
+fn tag_opacity(frame: f64, duration: f64) -> f64 {
+    let exit_start = ENTER_FRAMES.max(duration - SCENE_EXIT_FRAMES);
+    interpolate(frame, &[0.0, ENTER_FRAMES, exit_start, duration], &[0.0, 1.0, 1.0, 0.0], CLAMP)
+}
+
+/// Draws a source line fit at the top right of the frame, fading with the scene.
+pub fn draw_source_line(dl: &mut DisplayList, fit: &Fit, frame: f64, duration: f64) {
     let w = crate::chrome::fittext::drawn_width(fit, &fit.lines[0], None);
+    let opacity = tag_opacity(frame, duration);
     dl.group(|dl| {
-        dl.fade(0.85);
+        dl.fade(0.85 * opacity as f32);
         draw_fit(dl, fit, 1920.0 - SAFE.right - w, 22.0, TextOpts::new(crate::theme::MUTED).normal());
     });
 }
@@ -278,8 +285,7 @@ pub fn illustrative(scene: &Value) -> Option<Fit> {
 
 /// Draws the illustrative tag at the stage's bottom right, just above the captions, fading with the scene.
 pub fn draw_illustrative(dl: &mut DisplayList, fit: &Fit, frame: f64, duration: f64) {
-    let exit_start = ENTER_FRAMES.max(duration - SCENE_EXIT_FRAMES);
-    let opacity = interpolate(frame, &[0.0, ENTER_FRAMES, exit_start, duration], &[0.0, 1.0, 1.0, 0.0], CLAMP);
+    let opacity = tag_opacity(frame, duration);
     let w = crate::chrome::fittext::drawn_width(fit, &fit.lines[0], None);
     let h = fit_height(fit, LineHeight::Normal);
     dl.group(|dl| {

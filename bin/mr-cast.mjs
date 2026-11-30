@@ -1012,6 +1012,7 @@ async function render(argv) {
     storyboard,
     voiceover,
     images,
+    preread: run.settings.audience === 'preread',
     dataDir: dir,
     outFile,
     onProgress: progress.update,
@@ -1078,6 +1079,7 @@ async function still(argv) {
     storyboard,
     voiceover,
     images,
+    preread: run.settings.audience === 'preread',
     dataDir: dir,
     outDir,
     scenes: scenes.length ? scenes : undefined,
@@ -1092,7 +1094,16 @@ async function still(argv) {
     still: path.basename(f),
     label: `${i} ${storyboard.scenes[i].type} · ${sceneChapter(storyboard.scenes[i])}`,
   }));
-  for (const f of await renderSheets({ hunks, storyboard, voiceover, images, dataDir: dir, outDir, tiles }))
+  for (const f of await renderSheets({
+    hunks,
+    storyboard,
+    voiceover,
+    images,
+    preread: run.settings.audience === 'preread',
+    dataDir: dir,
+    outDir,
+    tiles,
+  }))
     console.log(path.resolve(f));
 }
 

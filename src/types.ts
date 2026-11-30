@@ -1921,6 +1921,8 @@ export interface WalkthroughProps {
   hunks: HunkMap;
   /** Burn subtitles into the video (on for MP4 renders, off in the player which has its own HUD). */
   showCaptions: boolean;
+  /** A pre-read (`--audience preread`): a diagram that cites hunks in `from` names their files. */
+  preread?: boolean;
   /** Voiced scenes last as long as their clip and play it. Without it, scenes are silent and timed from word count. */
   voiceover?: Voiceover | null;
   /** URL prefix for clip `src` paths: "./data/" in the player, a local server in renders. Without it no audio plays (stills). */

@@ -191,6 +191,7 @@ async function loadAll(): Promise<LoadState> {
         storyboard: normalizeStoryboard(storyboard, hunks),
         hunks,
         showCaptions: false,
+        preread: settings?.audience === 'preread',
         voiceover,
         audioBaseUrl: './data/',
         images: images ?? {},
