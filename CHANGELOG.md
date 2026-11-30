@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.3
+
+Dependency updates. CI released this version because a package that ships with mr-cast changed.
+
+- `dompurify` 3.4.18 to 3.5.0
+- `elkjs` 0.12.1 to 0.12.2
+- `lucide-react` 1.77.0 to 1.83.0
+- `tinyexec` 1.3.1 to 1.4.0
+
 ## 0.33.2
 
 Dependency updates. CI released this version because a package that ships with mr-cast changed.
