@@ -83,8 +83,8 @@ fn timeline_boxes(layout: &Layout) -> LayoutBoxes {
         let (x, y, w, h) = e.box_;
         out.add(format!("ev:{}", e.index), Bx::new(x, y, w, h));
     }
-    for (i, s) in layout.spans.iter().enumerate() {
-        out.add(format!("sp:{i}"), Bx::new(s.x0, s.y, (s.x1 - s.x0).max(8.0), SPAN_H));
+    for s in &layout.spans {
+        out.add(format!("sp:{}", s.index), Bx::new(s.x0, s.y, (s.x1 - s.x0).max(8.0), SPAN_H));
     }
     let mut obstacles: Vec<Bx> = out.boxes.iter().map(|(_, b)| *b).collect();
     obstacles
@@ -510,10 +510,10 @@ impl SceneView for View {
                         );
                     }
                 });
-                for (i, p) in layout.spans.iter().enumerate() {
+                for p in &layout.spans {
                     let sp = &self.spans[p.index];
                     let done = playhead.reached_at(layout, sp.from.max(sp.to));
-                    self.span_bar(dl, p, play_x, done, frame, emphasis.emphasis(&format!("sp:{i}")));
+                    self.span_bar(dl, p, play_x, done, frame, emphasis.emphasis(&format!("sp:{}", p.index)));
                 }
                 for p in &layout.events {
                     self.event_mark(dl, p, &playhead.event_at(layout, &self.events, p.index), frame);

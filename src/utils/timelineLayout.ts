@@ -40,6 +40,8 @@ export interface PlacedEvent {
 
 export interface PlacedSpan {
   span: TimelineSpan;
+  /** Its place in the scene's spans, which `sp:<index>` names; the layout sorts spans by start. */
+  index: number;
   x0: number;
   x1: number;
   y: number;
@@ -227,11 +229,13 @@ export function layoutTimeline(scene: TimelineScene, width: number): TimelineLay
     });
   });
 
-  const spanOrder = [...spans].sort((a, b) => Math.min(a.from, a.to) - Math.min(b.from, b.to));
-  const fitted = spanOrder.map((span) => {
+  const spanOrder = spans
+    .map((span, index) => ({ span, index }))
+    .sort((a, b) => Math.min(a.span.from, a.span.to) - Math.min(b.span.from, b.span.to));
+  const fitted = spanOrder.map(({ span, index }) => {
     const a = x(Math.min(span.from, span.to));
     const b = x(Math.max(span.from, span.to));
-    const path = `spans[${spans.indexOf(span)}].label`;
+    const path = `spans[${index}].label`;
     const within = fitText(
       span.label,
       { ...sized(SLOTS.spanLabel, b - a - SPAN_PAD), min: SLOTS.spanLabel.size },
@@ -241,13 +245,14 @@ export function layoutTimeline(scene: TimelineScene, width: number): TimelineLay
     const inside = within.fits;
     const label = inside ? within : fitText(span.label, sized(SLOTS.spanLabel, width - (b + 12)), path);
     const reach = inside ? b : b + SPAN_PAD + label.width;
-    return { span, a, b, inside, label, reach };
+    return { span, index, a, b, inside, label, reach };
   });
   // Spans that only touch, like consecutive waits, share a lane and read as one bar in segments.
   const spanLanes = assignLanes(fitted, (f) => [f.a, f.reach], -0.5);
   const spansTop = below ? belowTop + below.rowH + SPAN_GAP * 2 : axisY + TICK_ZONE;
   const placedSpans: PlacedSpan[] = fitted.map((f, i) => ({
     span: f.span,
+    index: f.index,
     x0: f.a,
     x1: f.b,
     y: spansTop + spanLanes[i]! * (SPAN_H + SPAN_GAP),
@@ -277,7 +282,7 @@ export function timelineBoxes(layout: TimelineLayout): LayoutBoxes {
   const bar = (s: PlacedSpan): Box => ({ x: s.x0, y: s.y, width: Math.max(8, s.x1 - s.x0), height: SPAN_H });
   const boxes = new Map<string, Box>([
     ...layout.events.map((e): [string, Box] => [`ev:${e.index}`, card(e)]),
-    ...layout.spans.map((s, i): [string, Box] => [`sp:${i}`, bar(s)]),
+    ...layout.spans.map((s): [string, Box] => [`sp:${s.index}`, bar(s)]),
   ]);
   const labels = layout.spans.flatMap((s) =>
     s.inside ? [] : [{ x: s.x1 + 12, y: s.y, width: s.label.width, height: SPAN_H }],
