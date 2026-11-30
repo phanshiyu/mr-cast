@@ -32,13 +32,13 @@ export const GuidePanel: React.FC<{ guide: Guide; scene: number; onScene: (scene
                 {reached ? (
                   <Check size={14} className="mt-1 shrink-0 text-indigo-300" aria-label="The video has reached this" />
                 ) : (
-                  <Circle size={14} className="mt-1 shrink-0 text-slate-600" aria-label="Not reached yet" />
+                  <Circle size={14} className="mt-1 shrink-0 text-slate-500" aria-label="Not reached yet" />
                 )}
                 <span className="min-w-0 text-sm">
                   <span className={reached ? 'block font-medium text-white' : 'block font-medium text-slate-300'}>
                     {q.label}
                   </span>
-                  <span className={q.answer ? 'block text-slate-400' : 'block text-slate-500'}>
+                  <span className={q.answer ? 'block text-slate-300' : 'block text-slate-400'}>
                     {q.answer ?? NOT_STATED}
                   </span>
                 </span>

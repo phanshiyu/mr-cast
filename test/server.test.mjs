@@ -53,3 +53,37 @@ test('a file that cannot be opened is a 404, and the server keeps serving', {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a path with a trailing slash redirects to the same path without it, keeping the query', async () => {
+  const { startServer } = await import('../bin/lib/server.mjs');
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'index.html'), '<html></html>');
+  const server = await startServer({ distDir: dir, dataDir: dir, port: 0 });
+  try {
+    const res = await fetch(`${server.url}/plan/?x=1`, { redirect: 'manual' });
+    assert.equal(res.status, 308);
+    assert.equal(res.headers.get('location'), '/plan?x=1');
+    assert.equal((await fetch(`${server.url}/`, { redirect: 'manual' })).status, 200);
+  } finally {
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a run's missing optional data file is a 204, and an unknown one stays a 404", async () => {
+  const { startServer } = await import('../bin/lib/server.mjs');
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'index.html'), '<html></html>');
+  const server = await startServer({ distDir: dir, dataDir: dir, port: 0 });
+  try {
+    for (const file of ['plan.json', 'images.json', 'voiceover.json']) {
+      const res = await fetch(`${server.url}/data/${file}`);
+      assert.equal(res.status, 204, file);
+      assert.equal(await res.text(), '');
+    }
+    assert.equal((await fetch(`${server.url}/data/secret.txt`)).status, 404);
+  } finally {
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

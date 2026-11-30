@@ -1,5 +1,5 @@
-import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Copy, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Shown when `play` could not make the voice, so the walkthrough plays silent with subtitles. */
 export const VoiceFailed: React.FC = () => (
@@ -16,34 +16,46 @@ const NEXT_STEPS = [
 
 /** What a quick video can become next, as phrases to type to Claude. */
 export const QuickEndCard: React.FC = () => {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text).then(
-      () => setCopied(text),
-      () => {},
+    const done = (ok: boolean) => {
+      setCopied({ text, ok });
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(null), 2000);
+    };
+    // A browser that refuses the clipboard shows a cross; the phrase stays on screen to type by hand.
+    if (!navigator.clipboard) return done(false);
+    navigator.clipboard.writeText(text).then(
+      () => done(true),
+      () => done(false),
     );
   };
   return (
-    <div className="absolute inset-x-0 top-0 bottom-12 flex items-center justify-center bg-black/75 p-6">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1018] p-5">
+    // On a phone the player is short, so the card scrolls inside it and drops the descriptions.
+    <div className="absolute inset-x-0 top-0 bottom-12 flex justify-center overflow-y-auto bg-black/75 p-2 sm:items-center sm:p-6">
+      <div className="my-auto w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1018] p-3 sm:p-5">
         <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Next, say to Claude</div>
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="mt-2 flex flex-col gap-1.5 sm:mt-3 sm:gap-2">
           {NEXT_STEPS.map(({ say, what }) => (
             <li
               key={say}
-              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2"
+              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1 sm:py-2"
             >
               <div className="min-w-0 flex-1">
                 <div className="font-mono text-sm text-white">"{say}"</div>
-                <div className="text-xs text-slate-400">{what}</div>
+                <div className="hidden text-xs text-slate-400 sm:block">{what}</div>
               </div>
               <button
                 type="button"
                 onClick={() => copy(say)}
-                aria-label={`Copy "${say}"`}
+                aria-label={
+                  copied?.text === say ? (copied.ok ? 'Copied' : 'Could not copy; type it to Claude') : `Copy "${say}"`
+                }
                 className="rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
               >
-                {copied === say ? <Check size={14} /> : <Copy size={14} />}
+                {copied?.text === say ? copied.ok ? <Check size={14} /> : <X size={14} /> : <Copy size={14} />}
               </button>
             </li>
           ))}

@@ -1,5 +1,5 @@
 import { Check, Copy, ListChecks } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { plainText } from '../shared/markup.mjs';
 import { alsoText, flagText, readingChecklist, type ReadingOrder } from '../shared/reading.mjs';
 import { severityInk } from './components/theme';
@@ -15,11 +15,14 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
   onScene,
 }) => {
   const [copied, setCopied] = useState<Copied>('idle');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = async () => {
+    window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(`${readingChecklist(order)}\n`);
       setCopied('copied');
-      setTimeout(() => setCopied('idle'), 2000);
+      timer.current = window.setTimeout(() => setCopied('idle'), 2000);
     } catch {
       // A browser that refuses the clipboard gets the checklist to copy by hand; it stays until the next copy.
       setCopied('failed');

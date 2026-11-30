@@ -133,7 +133,8 @@ async function fetchOptional<T>(file: string, parse: (text: string) => unknown =
   } catch (err) {
     throw new DataError(file, `network error: ${(err as Error).message}`);
   }
-  if (res.status === 404) return null;
+  // The server answers a run's missing optional file with 204, so the console shows no error for it.
+  if (res.status === 404 || res.status === 204) return null;
   if (!res.ok) throw new DataError(file, `HTTP ${res.status} ${res.statusText}`);
   try {
     return parse(await res.text()) as T;
@@ -142,7 +143,7 @@ async function fetchOptional<T>(file: string, parse: (text: string) => unknown =
   }
 }
 
-async function loadPlan(): Promise<PlanData | null> {
+async function loadPlan(preread: boolean): Promise<PlanData | null> {
   let plan: unknown;
   try {
     plan = await fetchOptional<unknown>('plan.json');
@@ -150,7 +151,8 @@ async function loadPlan(): Promise<PlanData | null> {
     return { status: 'invalid', errors: [err instanceof DataError ? err.message : String(err)] };
   }
   if (plan === null) return null;
-  const { errors } = checkPlan(plan);
+  // A pre-read's plan may not offer the code view, as the terminal checks it.
+  const { errors } = checkPlan(plan, { preread });
   if (errors.length) return { status: 'invalid', errors };
   const built = await fetchOptional<{ topics?: BuiltPicks }>('plan-built.json').catch(() => null);
   return { status: 'ok', plan: plan as Plan, built: built?.topics ?? null };
@@ -158,14 +160,20 @@ async function loadPlan(): Promise<PlanData | null> {
 
 async function loadAll(): Promise<LoadState> {
   try {
-    const [storyboard, plan, meta, settings] = await Promise.all([
-      fetchOptional<{ scenes?: unknown }>('storyboard.json', parseStoryboard),
-      loadPlan(),
+    const settings = await fetchOptional<ServedSettings>('settings.json').catch(() => null);
+    const [storyboard, plan, meta] = await Promise.all([
+      fetchOptional<{ scenes?: unknown }>('storyboard.json', parseStoryboard).catch((err: unknown) => {
+        // On the plan page a storyboard Claude is still writing (empty or half written) leaves the plan on screen.
+        if (onPlanPath()) return null;
+        throw err;
+      }),
+      loadPlan(settings?.audience === 'preread'),
       fetchJson<Meta>('meta.json').catch(() => null),
-      fetchOptional<ServedSettings>('settings.json').catch(() => null),
     ]);
     // Before Claude writes the storyboard, the run has only the plan, and the page shows only the plan.
-    if (storyboard === null && (plan || onPlanPath()))
+    const unfinished =
+      storyboard !== null && (!Array.isArray(storyboard.scenes) || storyboard.scenes.length === 0) && onPlanPath();
+    if ((storyboard === null || unfinished) && (plan || onPlanPath()))
       return { status: 'ready', walkthrough: null, meta, plan, settings };
     if (storyboard === null) throw new DataError('storyboard.json', 'HTTP 404 Not Found');
     if (!Array.isArray(storyboard.scenes) || storyboard.scenes.length === 0) {
@@ -216,11 +224,18 @@ export const App: React.FC = () => {
   const [rate, setRate] = useState(1);
   const [tab, setTab] = useState<Tab>(() => (onPlanPath() ? 'plan' : 'video'));
   const [updating, setUpdating] = useState(false);
+  const [disconnected, setDisconnected] = useState(false);
   const token = useMemo(urlToken, []);
+  // Each load's number: a slow load that finishes after a newer one is dropped, so the newest data stays on screen.
+  const loads = useRef(0);
 
   const reload = useCallback(async () => {
-    resumeFrame.current = playerRef.current?.getCurrentFrame() ?? null;
-    setState(await loadAll());
+    const n = ++loads.current;
+    const frameNow = playerRef.current?.getCurrentFrame() ?? null;
+    const next = await loadAll();
+    if (n !== loads.current) return;
+    resumeFrame.current = frameNow;
+    setState(next);
     setUpdating(false);
   }, []);
 
@@ -228,13 +243,30 @@ export const App: React.FC = () => {
     void reload();
     // One stream per tab, since a browser opens at most six connections to a host.
     const events = new EventSource('./events');
+    let lost = false;
     events.addEventListener('change', () => void reload());
     events.addEventListener('updating', () => setUpdating(true));
+    // The browser retries a dropped stream on its own; the page says live reload is off until it is back,
+    // then loads again, since files may have changed while no one was told.
+    events.addEventListener('error', () => {
+      lost = true;
+      setDisconnected(true);
+    });
+    events.addEventListener('open', () => {
+      setDisconnected(false);
+      if (lost) void reload();
+      lost = false;
+    });
     return () => events.close();
   }, [reload]);
 
   const ready = state.status === 'ready' ? state : null;
   const walk = ready?.walkthrough ?? null;
+  // The tab names the walkthrough, so two players open side by side can be told apart.
+  const pageTitle = walk?.storyboard.title;
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} · mr-cast` : 'mr-cast';
+  }, [pageTitle]);
   const view: Tab = !walk ? 'plan' : !ready?.plan ? 'video' : tab;
   // `play` opens the page once the voice is ready, so only a page opened earlier finds it still being made.
   const voicing = Boolean(walk?.voiceover?.pending);
@@ -253,15 +285,20 @@ export const App: React.FC = () => {
       resumeFrame.current = null;
     }
     const onFrame = (e: { detail: { frame: number } }) => setFrame(e.detail.frame);
+    // A seek back from the end takes the end card away, so it does not cover the frame sought to.
+    const onSeeked = (e: { detail: { frame: number } }) => {
+      setFrame(e.detail.frame);
+      if (e.detail.frame < total - 1) setEnded(false);
+    };
     const onEnded = () => setEnded(true);
     const onPlay = () => setEnded(false);
     player.addEventListener('frameupdate', onFrame);
-    player.addEventListener('seeked', onFrame);
+    player.addEventListener('seeked', onSeeked);
     player.addEventListener('ended', onEnded);
     player.addEventListener('play', onPlay);
     return () => {
       player.removeEventListener('frameupdate', onFrame);
-      player.removeEventListener('seeked', onFrame);
+      player.removeEventListener('seeked', onSeeked);
       player.removeEventListener('ended', onEnded);
       player.removeEventListener('play', onPlay);
     };
@@ -301,18 +338,29 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (view !== 'video') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey)
-        return;
-      if (e.key === ' ') {
+      // Alt+arrow is the browser's back and forward, and a modifier means some other shortcut.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable)) return;
+      // A slider keeps its arrows (the seek bar moves five seconds, the volume its level), but Space still plays.
+      const slider = t instanceof HTMLInputElement && t.type === 'range';
+      if (t instanceof HTMLInputElement && !slider) return;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const arrow = key === 'ArrowLeft' || key === 'ArrowRight';
+      if (arrow && (slider || e.shiftKey)) return;
+      if (key === ' ') {
         e.preventDefault();
-        playerRef.current?.toggle();
-      } else if (e.key === 'ArrowLeft' || e.key === 'j') {
+        // A held Space would toggle on every repeat.
+        if (!e.repeat) playerRef.current?.toggle();
+      } else if (e.repeat) {
+        return;
+      } else if (key === 'ArrowLeft' || key === 'j') {
         e.preventDefault();
         seekChapter(current - 1);
-      } else if (e.key === 'ArrowRight' || e.key === 'k') {
+      } else if (key === 'ArrowRight' || key === 'k') {
         e.preventDefault();
         seekChapter(current + 1);
-      } else if (e.key === 'g' && guide) {
+      } else if (key === 'g' && guide) {
         e.preventDefault();
         setGuideOpen((open) => !open);
       }
@@ -356,6 +404,11 @@ export const App: React.FC = () => {
 
   const { meta, plan, settings } = state;
   const branch = meta?.branch ?? meta?.head;
+  const disconnectedNote = disconnected ? (
+    <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-amber-200" role="status">
+      Disconnected from mr-cast, live reload is off
+    </span>
+  ) : null;
   const planView = (
     <PlanView
       plan={plan}
@@ -375,8 +428,9 @@ export const App: React.FC = () => {
   const playerProps = {
     walkthrough: shown,
     durationInFrames: total,
-    // Browsers block autoplay with sound, so a voiced walkthrough waits for a click.
-    autoPlay: !voiced,
+    // Browsers block autoplay with sound, so a voiced walkthrough waits for a click; so does a viewer who asked
+    // for less motion.
+    autoPlay: !voiced && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     initiallyMuted: !voiced,
     poster: voiced ? renderPlayPoster : undefined,
     playbackRate: rate,
@@ -389,10 +443,17 @@ export const App: React.FC = () => {
       <div className={view === 'video' ? 'flex flex-1 flex-col' : 'hidden'}>
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 px-6 py-5">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold tracking-tight">{storyboard.title}</h1>
-            {storyboard.subtitle ? <p className="mt-1 truncate text-sm text-slate-400">{storyboard.subtitle}</p> : null}
+            <h1 className="truncate text-xl font-semibold tracking-tight" title={storyboard.title}>
+              {storyboard.title}
+            </h1>
+            {storyboard.subtitle ? (
+              <p className="mt-1 truncate text-sm text-slate-400" title={storyboard.subtitle}>
+                {storyboard.subtitle}
+              </p>
+            ) : null}
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+            {disconnectedNote}
             {updating ? <span aria-live="polite">Updating…</span> : null}
             {shown.voiceover?.failed ? <VoiceFailed /> : null}
             {branch ? (
@@ -421,20 +482,22 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => seekChapter(c.index)}
+                      aria-current={isActive ? 'true' : undefined}
+                      title={[sceneChapter(c.scene), ...sceneQuestions(c.scene)].join('\n')}
                       className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
                         isActive ? 'border-indigo-400/40 bg-indigo-400/10' : 'border-transparent hover:bg-white/5'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="w-5 font-mono text-xs text-slate-500">{c.index + 1}</span>
+                        <span className="w-5 font-mono text-xs text-slate-400">{c.index + 1}</span>
                         <Icon size={16} className={isActive ? 'text-indigo-300' : 'text-slate-500'} />
                         <span className={`flex-1 truncate text-sm ${isActive ? 'text-white' : 'text-slate-300'}`}>
                           {sceneChapter(c.scene)}
                         </span>
-                        <span className="font-mono text-xs text-slate-500">{formatTime(c.from)}</span>
+                        <span className="font-mono text-xs text-slate-400">{formatTime(c.from)}</span>
                       </div>
                       {guide && sceneQuestions(c.scene).length ? (
-                        <div className="mt-0.5 truncate pl-[3.25rem] text-[11px] text-slate-500">
+                        <div className="mt-0.5 truncate pl-[3.25rem] text-[11px] text-slate-400">
                           {sceneQuestions(c.scene).join(' · ')}
                         </div>
                       ) : null}
@@ -451,17 +514,29 @@ export const App: React.FC = () => {
             </ol>
           </nav>
 
-          <main className="flex min-w-0 flex-1 flex-col gap-4">
+          {/* Below the wide layout the video comes before the chapter list, so it is on screen when the page opens. */}
+          <main className="order-first flex min-w-0 flex-1 flex-col gap-4 lg:order-none">
             <div className="relative overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/50">
-              <CanvasPlayer ref={playerRef} {...playerProps} />
-              {meta?.quick && ended ? <QuickEndCard /> : null}
+              <CanvasPlayer
+                ref={playerRef}
+                {...playerProps}
+                fullscreenOverlay={
+                  <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center px-8">
+                    <div className="max-w-4xl rounded-2xl bg-black/70">
+                      <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
+                    </div>
+                  </div>
+                }
+              >
+                {meta?.quick && ended ? <QuickEndCard /> : null}
+              </CanvasPlayer>
             </div>
             <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
             {guide && guideOpen ? <GuidePanel guide={guide} scene={current} onScene={seekChapter} /> : null}
             {reading && !(guide && guideOpen && readingFromBrief) ? (
               <ReadingPanel order={reading} onScene={seekChapter} />
             ) : null}
-            <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+            <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
               <span>
                 <Kbd>Space</Kbd> play / pause · <Kbd>←</Kbd> <Kbd>→</Kbd> or <Kbd>J</Kbd> <Kbd>K</Kbd> previous / next
                 chapter
@@ -528,7 +603,7 @@ const PlanView: React.FC<{
         <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-6 text-slate-100">
           <div className="text-xs font-semibold uppercase tracking-widest text-amber-200">The plan has problems</div>
           <p className="mt-2 text-sm text-slate-300">Claude is fixing plan.json. This page reloads when it does.</p>
-          <ul className="mt-3 list-disc space-y-1 pl-5 font-mono text-xs text-amber-100/90">
+          <ul className="mt-3 list-disc space-y-1 pl-5 font-mono text-xs text-amber-100/90 [overflow-wrap:anywhere]">
             {plan.errors.map((e) => (
               <li key={e}>{e}</li>
             ))}
@@ -579,7 +654,9 @@ const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: 
   segments,
   frameInScene,
 }) => {
-  const { text, word: current } = spokenAt(segments, frameInScene);
+  const { index, text, word } = spokenAt(segments, frameInScene);
+  // Before the first voice starts no word is being said, so none is marked.
+  const current = frameInScene < (segments[index]?.voiceFrom ?? 0) ? -1 : word;
   const { words, lines } = captionPage(text, current, 90);
   return (
     <div className="min-h-[5.5rem] rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4 text-center text-lg leading-relaxed">
@@ -593,7 +670,7 @@ const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: 
                   ? 'text-white [text-shadow:0_0_14px_rgba(124,140,255,0.7)]'
                   : wi < current
                     ? 'text-slate-200'
-                    : 'text-slate-500'
+                    : 'text-slate-400'
               }
             >
               {words[wi]}{' '}
