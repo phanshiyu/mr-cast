@@ -45,6 +45,8 @@ const NUMBER_PAD: (f64, f64) = (14.0, 8.0);
 const HARD_MIN: f64 = 10.0;
 const CODE_RIGHT_PAD: f64 = 14.0;
 const PANEL_PAD: f32 = 18.0;
+/// How far a scrolled panel fades its rows out at an edge, so a row the edge cuts is not drawn sliced in half.
+const SCROLL_FADE: f32 = 26.0;
 const HEADER_H: f32 = 92.0;
 const HEADER_GAP: f32 = 22.0;
 const CALLOUT_W: f32 = 420.0;
@@ -218,6 +220,16 @@ fn typing_schedule(
             at += n as f64 / per;
         }
         ends.push(at);
+    }
+    // A blank line no step types, below a typed one, is the Enter after it: it appears, cursor and all, once that
+    // line is typed, rather than standing alone as a line number before any code around it.
+    for r in 0..lines.len() {
+        if lines[r].is_none()
+            && texts[r].trim().is_empty()
+            && let Some((from, n, per)) = r.checked_sub(1).and_then(|q| lines[q])
+        {
+            lines[r] = Some((from + n as f64 / per, 0, per));
+        }
     }
     Typing { lines, ends }
 }
@@ -1314,6 +1326,23 @@ impl SceneView for CodeView {
                                 }
                             }
                             dl.pop_clip();
+                        });
+                    }
+                    // The panel's own colour fading in over rows scrolled past its top or running on past its bottom.
+                    let clear = SURFACE.alpha(0.0);
+                    let top = 1.0 + PANEL_PAD;
+                    if scroll > 0.5 {
+                        let fade = BoxStyle::fill(Paint::vertical(0.0, SCROLL_FADE, SURFACE, clear));
+                        dl.group(|dl| {
+                            dl.translate(0.0, top);
+                            dl.rect(1.0, 0.0, inner, SCROLL_FADE, fade);
+                        });
+                    }
+                    if content_h - scroll > vh + 0.5 {
+                        let fade = BoxStyle::fill(Paint::vertical(0.0, SCROLL_FADE, clear, SURFACE));
+                        dl.group(|dl| {
+                            dl.translate(0.0, top + vh - SCROLL_FADE);
+                            dl.rect(1.0, 0.0, inner, SCROLL_FADE, fade);
                         });
                     }
                     dl.pop_clip();
