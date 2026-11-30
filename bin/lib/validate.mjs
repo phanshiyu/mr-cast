@@ -766,7 +766,7 @@ async function validateScenes(
     // The highlight check trusts the scene's own schema, not the others'.
     if (errors.length === errorsBefore) checkHighlight(s, p, hunks ?? {}, warnings);
     checkPenMarks(s, p, hunks ?? {}, errors);
-    checkInk(s, p, hunks ?? {}, errors);
+    checkInk(s, p, hunks ?? {}, errors, warnings);
     checkCamera(s, p, hunks ?? {}, errors);
     checkSpokenMarkup(s, p, warnings);
   });
