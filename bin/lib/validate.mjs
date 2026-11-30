@@ -719,7 +719,7 @@ async function validateScenes(
         break;
 
       case 'terminal':
-        checkTerminal(s, p, errors);
+        checkTerminal(s, p, errors, warnings);
         break;
 
       case 'array':

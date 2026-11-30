@@ -25,7 +25,7 @@ use crate::theme::{
     ACCENT, ACCENT_SOFT, ADD, ADD_BG, BORDER, BORDER_STRONG, CODE_TAB_SIZE, DEL, DEL_BG, FAINT, MUTED, RAISED, SURFACE,
     TEXT, WARN, code_columns, content_box,
 };
-use crate::timing::{FPS, js_round};
+use crate::timing::{FPS, SCENE_EXIT_FRAMES, js_round};
 use crate::timing::{Segment, cue_frame};
 use serde::Deserialize;
 use serde_json::Value;
@@ -249,8 +249,9 @@ struct OutputPane {
     width: f32,
     title: Fit,
     lines: Vec<(usize, Fit, f32, f32)>,
-    /// When each step's output starts printing.
+    /// When each step's output starts printing, and the frames between its lines.
     starts: Vec<f64>,
+    gaps: Vec<f64>,
 }
 
 fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) -> OutputPane {
@@ -276,6 +277,7 @@ fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) ->
         title: fit_text(title.unwrap_or("Output"), &Slot::named("terminalWindow", width - 140.0)),
         lines,
         starts: Vec::new(),
+        gaps: Vec::new(),
     }
 }
 
@@ -572,6 +574,15 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                     Some(t) => seg.from.max(t.ends[k] + 6.0),
                     None => seg.voice_from,
                 }
+            })
+            .collect();
+        // A step's lines print OUTPUT_LINE_GAP apart, closer when that would run past the next step or the scene's end.
+        o.gaps = (0..scene.steps.len())
+            .map(|k| {
+                let n = o.lines.iter().filter(|l| l.0 == k).count();
+                let end = input.segments.get(k + 2).map_or(input.duration - SCENE_EXIT_FRAMES - 6.0, |s| s.from);
+                let room = (end - 3.0 - o.starts[k]) / n.saturating_sub(1).max(1) as f64;
+                OUTPUT_LINE_GAP.min(room.max(0.0))
             })
             .collect();
         o
@@ -1369,7 +1380,8 @@ impl CodeView {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                let at = o.starts[l.0] + (i - first[&l.0]) as f64 * OUTPUT_LINE_GAP;
+                let gap = o.gaps.get(l.0).copied().unwrap_or(OUTPUT_LINE_GAP);
+                let at = o.starts[l.0] + (i - first[&l.0]) as f64 * gap;
                 clamped(frame, at, at + 3.0, 0.0, 1.0)
             })
             .collect();
