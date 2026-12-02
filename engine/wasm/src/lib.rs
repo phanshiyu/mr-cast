@@ -143,7 +143,7 @@ mod tests {
         let p = Player::new(PROPS).unwrap_or_else(|_| panic!("props"));
         let c = p.chapters();
         assert!(c.starts_with(r#"[{"title":"Why","from":0,"to":"#), "{c}");
-        assert!(c.contains(r#"{"title":"text","from":"#), "{c}");
+        assert!(c.contains(r#"{"title":"Overview","from":"#), "{c}");
         assert_eq!(json_string("a\"b\\c\n"), r#""a\"b\\c\u000a""#);
     }
 }
