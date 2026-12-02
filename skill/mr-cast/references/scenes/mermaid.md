@@ -16,7 +16,7 @@ A static Mermaid diagram, for a shape no other primitive draws.
 
 ## Schema and validate notes
 
-`code` holds the Mermaid source. `{{MR_CAST}}/bin/mr-cast validate` parses it and fails on invalid Mermaid. Run `{{MR_CAST}}/bin/mr-cast still <sceneIndex>` to see that it fits.
+`code` holds the Mermaid source. `{{MR_CAST}}/bin/mr-cast validate` parses it and fails on invalid Mermaid, and warns on a flowchart it estimates too large to read once it fits the frame. A diagram shrunk under 75% of its size, past readable text, draws a note under it saying so. Run `{{MR_CAST}}/bin/mr-cast still <sceneIndex>` to see that it fits.
 
 `{{MR_CAST}}/bin/mr-cast schema mermaid` prints its fields.
 

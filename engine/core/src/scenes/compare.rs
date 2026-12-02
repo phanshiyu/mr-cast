@@ -284,6 +284,27 @@ fn code_lines(code: &str) -> Vec<String> {
     code.trim_end().split('\n').map(str::to_string).collect()
 }
 
+/// A line's tokens with each tab turned into spaces to the next CODE_TAB_SIZE stop, as the code scene draws them.
+fn expand_tabs(line: &TokenLine) -> TokenLine {
+    let mut col = 0;
+    line.iter()
+        .map(|(text, color)| {
+            let mut shown = String::new();
+            for ch in text.chars() {
+                if ch == '\t' {
+                    let n = theme::CODE_TAB_SIZE - (col % theme::CODE_TAB_SIZE);
+                    shown.push_str(&" ".repeat(n));
+                    col += n;
+                } else {
+                    shown.push(ch);
+                    col += 1;
+                }
+            }
+            (shown, color.clone())
+        })
+        .collect()
+}
+
 fn code_slot(width: f64, size: f64, hunk: bool) -> Slot {
     let mut slot = Slot::named("compareCode", width - 2.0 * CODE_PAD);
     slot.size = size;
@@ -302,7 +323,8 @@ fn fit_code(
     font: f64,
     hunk: Option<&Room>,
 ) -> (Body, f64) {
-    let text = code_lines(code);
+    let raw = code_lines(code);
+    let text: Vec<String> = raw.iter().map(|l| expand_tabs(&vec![(l.clone(), String::new())]).remove(0).0).collect();
     let base = Slot::named("compareCode", 0.0).size;
     let size = (if hunk.is_some() { theme::CODE_READABLE_MIN } else { 0.0 }).max(base.min(js_round(font * 0.8)));
     let lines = fit_lines(&text, &code_slot(width, size, hunk.is_some()), f64::INFINITY);
@@ -312,13 +334,13 @@ fn fit_code(
         fit_text(c, &slot)
     });
     let cap_h = cap.as_ref().map_or(0.0, |c| c.height + 6.0);
-    let joined = text.join("\n");
+    let joined = raw.join("\n");
     let plain = props.highlight.plain.clone().unwrap_or_else(|| "#abb2bf".into());
     let tokens = props
         .highlight
         .snippets
         .get(&format!("{lang}\n{joined}"))
-        .cloned()
+        .map(|lines| lines.iter().map(expand_tabs).collect())
         .unwrap_or_else(|| text.iter().map(|l| vec![(l.clone(), plain.clone())]).collect());
     let h = lines.height + cap_h + 2.0 * CODE_PAD;
     (Body::Code { lines, caption: cap, cap_h, bleed: hunk.map_or(0.0, |r| r.bleed), code_w: width, tokens }, h)

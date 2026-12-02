@@ -1,6 +1,7 @@
 import { compareRowSame, compareTitles, isHunkCell, resolveHunkCell } from '../../shared/compare.mjs';
 import { fitBlock, fitLines, fitText, fitTextAt, measure, type Fit } from '../../shared/textfit.mjs';
 import { CODE_READABLE_MIN } from '../components/theme';
+import { expandTabs } from './codeLayout';
 import { SLOTS, sized } from '../fit/slots';
 import type { CompareCell, CompareRow, CompareScene, HunkMap, ImageFit, Tone, Verdict } from '../types';
 
@@ -96,7 +97,8 @@ export interface CompareLayout {
   room: Fit;
 }
 
-const codeLines = (code: string) => code.replace(/\s+$/, '').split('\n');
+/** A cell's code lines with their tabs turned into spaces, as they are drawn. */
+const codeLines = (code: string) => code.replace(/\s+$/, '').split('\n').map(expandTabs);
 /** What a cell is fitted into: the width of the cell column, how much wider a hunk's code may be, and the frame's height. */
 interface Room {
   width: number;

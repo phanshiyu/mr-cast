@@ -40,6 +40,15 @@ fn wedge(l: &PieLayout, from: f64, to: f64, out: f64) -> String {
     )
 }
 
+/// The whole pie or donut as one slice: a circle, or a ring with the hole cut out, with no seam where it starts.
+fn whole(l: &PieLayout) -> String {
+    let circle = |r: f64, sweep: u8| {
+        let (x0, x1) = (l.cx - r, l.cx + r);
+        format!("M {x0} {cy} A {r} {r} 0 1 {sweep} {x1} {cy} A {r} {r} 0 1 {sweep} {x0} {cy} Z", cy = l.cy)
+    };
+    if l.hole == 0.0 { circle(l.r, 1) } else { format!("{} {}", circle(l.r, 1), circle(l.hole, 0)) }
+}
+
 fn pct_text(share: f64) -> String {
     super::layout::js_num(if share >= 10.0 { js_round(share) } else { js_round(share * 10.0) / 10.0 })
 }
@@ -77,7 +86,10 @@ impl Pie {
             }
             let e = value_emphasis(&ctx.focus, 0, i);
             let color = slice_color(i);
-            let Some(path) = svg_path(&wedge(l, from, end, 14.0 * e.glow)) else { continue };
+            // One slice of the whole draws as a circle: a wedge would leave a seam and a stroke where it closes.
+            let full = end - from >= std::f64::consts::PI * 2.0 - 1e-6;
+            let d = if full { whole(l) } else { wedge(l, from, end, 14.0 * e.glow) };
+            let Some(path) = svg_path(&d) else { continue };
             dl.group(|dl| {
                 dl.fade(e.opacity as f32);
                 if e.glow > 0.0 {
@@ -87,7 +99,7 @@ impl Pie {
                         dl.path(path.clone(), None, Some(Stroke::solid(color.alpha(0.05), w)));
                     }
                 }
-                dl.path(path, Some(color.into()), Some(Stroke::solid(BG, 3.0)));
+                dl.path(path, Some(color.into()), (!full).then(|| Stroke::solid(BG, 3.0)));
             });
         }
         for i in 0..n {

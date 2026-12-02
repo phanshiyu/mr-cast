@@ -1,5 +1,6 @@
 import { lineFocusRanges } from '../../shared/focus.mjs';
-import { fitLines, fitText, measure, type Fit } from '../../shared/textfit.mjs';
+import { expandTerminalTabs } from '../../shared/terminal.mjs';
+import { fitLines, fitText, fitTextAt, measure, type Fit } from '../../shared/textfit.mjs';
 import { CODE_READABLE_MIN, CODE_TAB_SIZE, contentBox } from '../components/theme';
 import { SLOTS, sized } from '../fit/slots';
 import type { CodeScene, Hunk } from '../types';
@@ -10,10 +11,12 @@ import { layoutSteps, type FlowSteps, type StepLayout } from './stepsLayout';
 export type View = 'split' | 'morph';
 
 const SIGN_W = 26;
+/** The narrowest line number column, with one number per row (split, or a source snippet) and with two (morph). */
 const SPLIT_NUMBER_W = 66;
 const MORPH_NUMBER_W = 58;
+/** Room right of a line number, and the least left of it. */
+const NUMBER_PAD = { right: 14, left: 8 };
 export const SPLIT_GUTTER_W = SPLIT_NUMBER_W + SIGN_W;
-const MORPH_GUTTER_W = MORPH_NUMBER_W * 2 + SIGN_W;
 /** Code sizes: the readable range, largest first. Past the smallest, code still shrinks to HARD_MIN rather than lose a character. */
 const FONT_RANGE: Record<View, { min: number; max: number }> = {
   split: { min: 14, max: 20 },
@@ -46,10 +49,25 @@ const STATUS_LABEL: Record<Hunk['status'], string> = {
 };
 
 /** Morph numbers each row with its old and new line like a unified diff; a source snippet has only its own numbers. */
-const morphGutterW = (hunk: Hunk) => (hunk.status === 'source' ? SPLIT_GUTTER_W : MORPH_GUTTER_W);
+const twoNumbers = (hunk: Hunk, view: View) => view === 'morph' && hunk.status !== 'source';
+
+/** Width of a line number column: wide enough for the hunk's longest number at the largest size the view draws numbers. */
+function numberW(hunk: Hunk, view: View): number {
+  const digits = Math.max(
+    0,
+    ...hunk.lines.flatMap((l) => [l.oldLine, l.newLine].flatMap((n) => (n === null ? [] : [String(n).length]))),
+  );
+  const size = Math.round(FONT_RANGE[view].max * 0.85);
+  const widest = measure('0'.repeat(digits), { family: 'mono', weight: 400, size });
+  const base = twoNumbers(hunk, view) ? MORPH_NUMBER_W : SPLIT_NUMBER_W;
+  return Math.max(base, Math.ceil(widest) + NUMBER_PAD.right + NUMBER_PAD.left);
+}
+
+/** Width of the line numbers and the change sign before a row's code. */
+const gutterW = (hunk: Hunk, view: View) => numberW(hunk, view) * (twoNumbers(hunk, view) ? 2 : 1) + SIGN_W;
 
 /** A code line with its tabs turned into spaces at CODE_TAB_SIZE stops, as the code is drawn. */
-function expandTabs(text: string): string {
+export function expandTabs(text: string): string {
   let out = '';
   for (const ch of text) out += ch === '\t' ? ' '.repeat(CODE_TAB_SIZE - (out.length % CODE_TAB_SIZE)) : ch;
   return out;
@@ -66,7 +84,7 @@ export interface CodeMetrics {
 
 function codeMetrics(hunk: Hunk, texts: readonly string[], view: View, panelW: number): CodeMetrics {
   const inner = panelW - 2;
-  const column = (view === 'split' ? (inner - 1) / 2 - SPLIT_GUTTER_W : inner - morphGutterW(hunk)) - CODE_RIGHT_PAD;
+  const column = (view === 'split' ? (inner - 1) / 2 : inner) - gutterW(hunk, view) - CODE_RIGHT_PAD;
   const lines = texts.map(expandTabs);
   const { min, max } = FONT_RANGE[view];
   const slot = { ...sized(SLOTS.code, column), size: max, min };
@@ -155,6 +173,36 @@ function headerChrome(hunk: Hunk): number {
   return pill + 2 * 22 + counts + 8 + measure(range, mono);
 }
 
+/** The smallest size a path too long for one line wraps at, to stay inside the header. */
+const PATH_WRAP_MIN = 14;
+const PATH_CUT_FIX =
+  'the path is too long for the header even wrapped, so it is cut short; nothing to change unless the end matters';
+const HEADER_CUT_FIX = 'the hunk header is too long for one line, so it is cut short; nothing to change';
+
+/** JetBrains Mono's `line-height: normal` at `size` (ascent 1.02 em and descent 0.3 em, each rounded), as the header draws. */
+const monoLine = (size: number) => Math.round(size * 1.02) + Math.round(size * 0.3);
+
+/**
+ * The header's path and hunk header: the hunk header on one line, cut short when it is too long; the path on one
+ * line, else wrapped at the largest size from its smallest down to PATH_WRAP_MIN whose lines fit the header's
+ * height with the hunk header, else cut short at that size. Each fit is false when it is cut short.
+ */
+function headerFits(pathText: string, header: string | undefined, width: number): { path: Fit; header: Fit | null } {
+  const headerFit = header ? fitText(header, sized(SLOTS.hunkHeader, width), 'hunkId') : null;
+  const head = headerFit && headerFit.lines.length > 1 ? { ...headerFit, fits: false, fix: HEADER_CUT_FIX } : headerFit;
+  const room = HEADER_H - (head ? 6 + monoLine(head.size) : 0);
+  const slot = sized(SLOTS.codePath, width);
+  const one = fitText(pathText, slot, 'hunkId');
+  if (one.fits) return { path: one, header: head };
+  for (let size = slot.min; size >= PATH_WRAP_MIN; size--) {
+    const lines = Math.max(1, Math.floor(room / monoLine(size)));
+    const fit = fitTextAt(pathText, { ...slot, lines }, 'hunkId', size);
+    if (fit.fits) return { path: fit, header: head };
+    if (size === PATH_WRAP_MIN) return { path: { ...fit, fix: PATH_CUT_FIX }, header: head };
+  }
+  return { path: one, header: head };
+}
+
 type CalloutAt = 'beside' | 'below' | 'flow';
 
 /** The output pane steps print into, beside the code: its window and every step's lines, wrapped as a terminal wraps them. */
@@ -182,7 +230,7 @@ function layoutOutput(scene: CodeScene, x: number, width: number): OutputPaneLay
       ? []
       : step.output.split('\n').map((raw) => {
           const fit = fitText(
-            raw.replace(/\t/g, '  ').trimEnd(),
+            expandTerminalTabs(raw).trimEnd(),
             { ...sized(SLOTS.terminalOutput, inner), size: OUTPUT_FONT, min: OUTPUT_FONT },
             `steps[${k}].output`,
           );
@@ -276,6 +324,7 @@ export function layoutCode(scene: CodeScene, hunk: Hunk): CodeLayout {
 
   const pathText = hunk.status === 'renamed' && hunk.oldFile ? `${hunk.oldFile} → ${hunk.file}` : hunk.file;
   const textW = box.width - headerChrome(hunk);
+  const header = headerFits(pathText, hunk.header || undefined, textW);
   return {
     view,
     flow,
@@ -285,8 +334,8 @@ export function layoutCode(scene: CodeScene, hunk: Hunk): CodeLayout {
     panelW,
     panelH,
     viewportH: panelH - PANEL_PAD * 2,
-    path: fitText(pathText, sized(SLOTS.codePath, textW), 'hunkId'),
-    header: hunk.header ? fitText(hunk.header, sized(SLOTS.hunkHeader, textW), 'hunkId') : null,
+    path: header.path,
+    header: header.header,
     callout,
     steps: stepLayout,
     output: printing ? layoutOutput(scene, panelW + OUTPUT_GAP, box.width - panelW - OUTPUT_GAP) : null,

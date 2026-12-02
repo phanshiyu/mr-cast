@@ -180,6 +180,8 @@ const NEIGHBOUR_REACH = 4;
 const RING_CLEAR = 10;
 /** The smallest share of its size the ring's wobble draws it at. */
 const WOBBLE_LOW = 0.94;
+/** The least a ring reaches above and below a row in a list. */
+const ROW_REACH = 4;
 
 /** The gaps between the target and the nearest boxes level with it on its left and its right. */
 function sideGaps(t: Box, obstacles: readonly Box[]): number {
@@ -189,28 +191,43 @@ function sideGaps(t: Box, obstacles: readonly Box[]): number {
   return Math.min(Infinity, ...left, ...rightGaps);
 }
 
+/** The gap between the target and the nearest box above or below it that shares some of its width, as rows in a list. */
+function rowGap(t: Box, obstacles: readonly Box[]): number {
+  const stacked = obstacles.filter((o) => overlap(o, t) === 0 && o.x < right(t) && right(o) > t.x);
+  const above = stacked.filter((o) => bottom(o) <= t.y).map((o) => t.y - bottom(o));
+  const below = stacked.filter((o) => o.y >= bottom(t)).map((o) => o.y - bottom(t));
+  return Math.min(Infinity, ...above, ...below);
+}
+
 /**
  * A ring around the target that clears its corners, drawn the way a hand rings something: starting at
  * the upper left, a little more than once round, wobbling and spiralling out so the ends overlap. It is
  * an ellipse where there is room; where items stand close beside the target, as cells in a row, it stays
- * in the gap between them and squares its shoulders (a superellipse) to still clear the corners.
+ * in the gap between them and squares its shoulders (a superellipse) to still clear the corners. Where
+ * items stand close above or below, as rows in a list, it hugs the target the same way, inside the gap
+ * between the rows.
  */
 function ring(t: Box, area: Box, obstacles: readonly Box[], rand: Random): Stroke {
   const c = center(t);
   const [a, b] = [t.width / 2, t.height / 2];
   const roomY = Math.max(b + 4, Math.min(c.y - area.y, bottom(area) - c.y) - 6);
-  const ry = Math.min(roomY, b + clampTo(0.35 * b + 10, 12, 36));
+  const reach = clampTo(0.35 * b + 10, 12, 36);
+  const gap = rowGap(t, obstacles);
+  const listed = gap < reach;
+  const ry = Math.min(roomY, b + (listed ? Math.max(0.6 * gap, ROW_REACH) : reach));
   const clears = a / Math.sqrt(Math.max(0.2, 1 - (b / ry) ** 2));
   const roomX = Math.max(a + 4, Math.min(c.x - area.x, right(area) - c.x) - 6);
-  const free = Math.min(roomX, Math.max(a + 16, clears));
+  const free = listed ? a + 16 : Math.min(roomX, Math.max(a + 16, clears));
   const rx = Math.max(a + RING_CLEAR, Math.min(free, a + sideGaps(t, obstacles) + NEIGHBOUR_REACH));
   // The roundest shape that clears the corners, |x/rx|^n + |y/ry|^n <= 1. Hemmed in, it passes close to
   // them, so it clears them even where the wobble draws it smallest.
-  const low = rx < free ? WOBBLE_LOW : 1;
+  const low = listed || rx < free ? WOBBLE_LOW : 1;
   const [cx, cy] = [a / (low * rx), b / (low * ry)];
   let n = 2;
   while (n < 8 && cx ** n + cy ** n > 1 + 1e-9) n += 0.1;
-  const tilt = jitter(rand, 0.03);
+  // A row in a list is ringed level: tilted, a long ring would dip into the rows beside it.
+  const lean = jitter(rand, 0.03);
+  const tilt = listed ? 0 : lean;
   const start = -2.2 + jitter(rand, 0.25);
   const sweep = 2 * Math.PI + 0.4 + rand() * 0.3;
   const [p1, p2] = [rand() * 6.28, rand() * 6.28];

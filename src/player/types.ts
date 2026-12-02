@@ -11,6 +11,7 @@ export interface PlayerHandle {
   toggle(): void;
   pause(): void;
   getCurrentFrame(): number;
+  isPlaying(): boolean;
   addEventListener(type: PlayerEvent, listener: PlayerListener): void;
   removeEventListener(type: PlayerEvent, listener: PlayerListener): void;
 }
@@ -23,4 +24,8 @@ export interface VideoPlayerProps {
   /** Shown over the video until it first plays; a click on it plays. */
   poster?: () => ReactNode;
   playbackRate: number;
+  /** Drawn over the video only in full screen, where the page around it is hidden: the subtitles. */
+  fullscreenOverlay?: ReactNode;
+  /** Drawn over the video, inside the box that goes full screen: the end card. */
+  children?: ReactNode;
 }

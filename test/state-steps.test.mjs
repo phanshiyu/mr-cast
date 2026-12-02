@@ -292,3 +292,27 @@ test("a number in a step's show or hide that names nothing prints as a number, n
     'scenes[0].steps[1].hide: 7 names no pointer or range; hide takes a pointer "ptr:name" or a range "range:name"; it can be "ptr:lo", "ptr:hi", "ptr:mid", "range:window"',
   ]);
 });
+
+test('a pointer in a memory scene with no objects says there are none', async () => {
+  const empty = {
+    type: 'memory',
+    narration: 'A frame that points nowhere.',
+    frames: [{ name: 'main', vars: { p: { ref: 'nowhere' } } }],
+    objects: [],
+  };
+  assert.deepEqual(await errorsOf(empty), [
+    'scenes[0].frames[0].vars["p"]: points at "nowhere", which is no object; the scene has no objects',
+  ]);
+});
+
+test('validate rejects two fields of one ER table with the same name', async () => {
+  const er = {
+    type: 'er',
+    narration: 'One table.',
+    entities: [{ id: 't', name: 't', fields: [{ name: 'a' }, { name: 'a', type: 'int' }] }],
+    relations: [],
+  };
+  assert.deepEqual(await errorsOf(er), [
+    'scenes[0].entities[0].fields[1].name: "a" is named twice; every field of a table has its own name',
+  ]);
+});

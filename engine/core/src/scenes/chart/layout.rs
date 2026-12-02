@@ -130,18 +130,19 @@ fn four_significant(v: f64) -> String {
     group(&js_num(to_precision(v, 4)))
 }
 
+/// The compact steps a big value prints in: from what size, divided by what, and the letter after it.
+const COMPACT: [(f64, f64, &str); 5] =
+    [(1e15, 1e15, "P"), (1e12, 1e12, "T"), (1e9, 1e9, "B"), (1e6, 1e6, "M"), (1e4, 1e3, "k")];
+
 /// What a value prints with: a `prefix` before the number and a `unit` after it.
 pub fn format_value(v: f64, scene: &ChartScene) -> String {
     let abs = v.abs();
     let sign = if v < 0.0 { "\u{2212}" } else { "" };
-    let text = if abs >= 1e9 {
-        format!("{}B", trimmed(abs / 1e9, 3))
-    } else if abs >= 1e6 {
-        format!("{}M", trimmed(abs / 1e6, 3))
-    } else if abs >= 1e4 {
-        format!("{}k", trimmed(abs / 1e3, 3))
-    } else {
-        four_significant(abs)
+    // A step whose letter is the unit itself ("3B B" for bytes) is skipped for the next smaller one.
+    let unit = scene.unit.as_deref();
+    let text = match COMPACT.iter().find(|(from, _, letter)| abs >= *from && unit != Some(*letter)) {
+        Some((_, by, letter)) => format!("{}{letter}", trimmed(abs / by, 3)),
+        None => four_significant(abs),
     };
     let head = format!("{sign}{}{text}", scene.prefix.as_deref().unwrap_or(""));
     match scene.unit.as_deref().filter(|u| !u.is_empty()) {
@@ -196,7 +197,7 @@ pub fn delta(a: f64, b: f64, better: Option<&str>) -> Option<(String, Direction)
     }
     let pct = (b - a) / a.abs() * 100.0;
     let rounded = if pct.abs() >= 10.0 { js_round(pct) } else { js_round(pct * 10.0) / 10.0 };
-    let text = if pct >= 200.0 {
+    let text = if pct >= 200.0 && a > 0.0 {
         format!("\u{d7}{}", trimmed_ratio(b / a))
     } else if rounded == 0.0 {
         "\u{b1}0%".to_string()

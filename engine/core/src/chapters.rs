@@ -11,14 +11,51 @@ pub struct Chapter {
     pub to: f64,
 }
 
-/// A scene's chapter title in the MP4: its `chapter`, or its type when it has none.
-fn title(scene: &Value) -> String {
-    let chapter = scene.get("chapter").and_then(Value::as_str).map(str::trim).unwrap_or("");
-    if chapter.is_empty() {
-        scene.get("type").and_then(Value::as_str).unwrap_or("").to_string()
-    } else {
-        chapter.into()
+/// The chapter title: the scene's own `chapter`, else one for its type (shared/chapters.mjs).
+pub fn scene_chapter(scene: &Value) -> String {
+    if let Some(c) = scene.get("chapter").and_then(Value::as_str).filter(|c| !c.is_empty()) {
+        return c.to_string();
     }
+    let ty = scene.get("type").and_then(Value::as_str).unwrap_or("");
+    if ty == "graph"
+        && scene
+            .get("nodes")
+            .and_then(Value::as_array)
+            .is_some_and(|n| n.iter().any(|n| n.get("shape").and_then(Value::as_str) == Some("decision")))
+    {
+        return "Flowchart".into();
+    }
+    match ty {
+        "text" => "Overview",
+        "graph" => "Architecture",
+        "code" => "Code change",
+        "flow" => "Data flow",
+        "sequence" => "Sequence",
+        "er" => "Data model",
+        "state" => "States",
+        "mermaid" => "Diagram",
+        "tests" => "Tests",
+        "table" => "Table",
+        "chart" => "Chart",
+        "timeline" => "Timeline",
+        "files" => "Files",
+        "review" => "Claude's review",
+        "reading" => "Reading order",
+        "compare" => "Compare",
+        "terminal" => "Terminal",
+        "layers" => "Layers",
+        "array" => "Step by step",
+        "memory" => "Memory",
+        "svg" => "Drawing",
+        "plot" => "Plot",
+        other => other,
+    }
+    .to_string()
+}
+
+/// A scene's chapter title in the MP4: the one the frame and the player show, trimmed.
+fn title(scene: &Value) -> String {
+    scene_chapter(scene).trim().to_string()
 }
 
 /// Consecutive scenes with one title share a chapter.
@@ -53,7 +90,7 @@ mod tests {
             got,
             vec![
                 Chapter { title: "Why".into(), from: 0.0, to: 90.0 },
-                Chapter { title: "flow".into(), from: 90.0, to: 100.0 },
+                Chapter { title: "Data flow".into(), from: 90.0, to: 100.0 },
             ]
         );
     }

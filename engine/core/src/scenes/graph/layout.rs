@@ -32,6 +32,16 @@ const LABEL_CLEAR: f64 = 10.0;
 const ARROW_CLEAR: f64 = 24.0;
 const BORDER_CLEAR: f64 = 6.0;
 const LANE_RANKS: usize = 5;
+/// How far out from the nodes a back edge's lane runs at the least, and the room between two lanes side by side.
+const BACK_LANE: f64 = 40.0;
+const BACK_STEP: f64 = 22.0;
+/// Room between the ends of edges that meet one side of a node, and between parallel edges.
+const END_SPREAD: f64 = 30.0;
+const PARALLEL_GAP: f64 = 24.0;
+/// How far past the first or last layer a back edge runs when it leaves or enters through that side.
+const END_RUN: f64 = 28.0;
+/// The radius of a back edge's corners.
+const CORNER: f64 = 16.0;
 /// Where a group's name sits inside its box.
 pub const GROUP_NAME: (f64, f64) = (22.0, 12.0);
 
@@ -288,6 +298,63 @@ struct Placed {
     u_size: f64,
     iu: f64,
     iv: f64,
+    shape: Shape,
+}
+
+impl Placed {
+    /// Half the shape's extent along u and along v, and its centre.
+    fn half(&self, axes: &Axes) -> (f64, f64, f64, f64) {
+        let (hu, hv) = ((self.u_size - 2.0 * self.iu) / 2.0, (axes.v - 2.0 * self.iv) / 2.0);
+        (hu, hv, self.u + self.u_size / 2.0, self.v + axes.v / 2.0)
+    }
+
+    /// Where the shape's outline crosses its side nearest v = 0, `du` along u from its centre.
+    fn lift_side(&self, axes: &Axes, du: f64) -> f64 {
+        let (hu, hv, _, cv) = self.half(axes);
+        let du = du.abs();
+        match self.shape {
+            Shape::Decision => cv - hv * (1.0 - du / hu).max(0.0),
+            Shape::Terminal if axes.dir == Dir::LR => {
+                let e = du - (hu - hv);
+                if e <= 0.0 { cv - hv } else { cv - (hv * hv - e * e).max(0.0).sqrt() }
+            }
+            Shape::Terminal => cv - hv + hu - (hu * hu - du * du).max(0.0).sqrt(),
+            _ => cv - hv,
+        }
+    }
+
+    /// Where the shape's outline crosses its far side along u, `dv` along v from its centre; the near side mirrors it.
+    fn far_side(&self, axes: &Axes, dv: f64) -> f64 {
+        let (hu, hv, cu, _) = self.half(axes);
+        let dv = dv.abs();
+        match self.shape {
+            Shape::Decision => cu + hu * (1.0 - dv / hv).max(0.0),
+            Shape::Terminal if axes.dir == Dir::LR => cu + hu - hv + (hv * hv - dv * dv).max(0.0).sqrt(),
+            Shape::Terminal => {
+                let e = dv - (hv - hu);
+                if e <= 0.0 { cu + hu } else { cu + (hu * hu - e * e).max(0.0).sqrt() }
+            }
+            _ => cu + hu,
+        }
+    }
+
+    fn near_side(&self, axes: &Axes, dv: f64) -> f64 {
+        2.0 * (self.u + self.u_size / 2.0) - self.far_side(axes, dv)
+    }
+}
+
+/// How a back edge runs: out of its source and into its target through the side facing the lane (else through the
+/// layer's far or near side, when another node in the layer sits between it and the lane), along the lane at `lane`,
+/// with each end moved `out` and `into` along that side so ends that share a side keep apart.
+#[derive(Clone, Copy)]
+struct BackRoute {
+    out_lift: bool,
+    in_lift: bool,
+    lane: f64,
+    out: f64,
+    into: f64,
+    run_out: f64,
+    run_in: f64,
 }
 
 fn back_edges(nodes: &[GraphNode], edges: &[&GraphEdge]) -> HashSet<usize> {
@@ -534,19 +601,21 @@ fn skip_lanes(axes: &Axes, pairs: &[(Placed, Placed)], all: &[Placed], step: f64
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn route(
     axes: &Axes,
     gaps: &[f64],
     a: &Placed,
     b: &Placed,
-    all: &[Placed],
     lane: Option<f64>,
+    parallel: f64,
+    back: Option<&BackRoute>,
     label_u: &dyn Fn() -> f64,
 ) -> Curve {
     let v_size = axes.v;
     if b.layer > a.layer {
-        let p0 = pt(a.u + a.u_size - a.iu, a.v + v_size / 2.0);
-        let p3 = pt(b.u + b.iu, b.v + v_size / 2.0);
+        let p0 = pt(a.far_side(axes, parallel), a.v + v_size / 2.0 + parallel);
+        let p3 = pt(b.near_side(axes, parallel), b.v + v_size / 2.0 + parallel);
         if let Some(lane) = lane {
             let g0 = gaps[a.layer] / 2.0;
             let g1 = gaps[b.layer - 1] / 2.0;
@@ -592,12 +661,45 @@ fn route(
         let bulge = a.u_size / 2.0 + 10.0;
         return cubic(axes, [p0, pt(p0.x + bulge, p0.y), pt(p3.x + bulge, p3.y), p3], 0.5);
     }
-    let top =
-        all.iter().filter(|n| n.layer >= b.layer && n.layer <= a.layer).map(|n| n.v).fold(f64::INFINITY, f64::min)
-            - LOOP_LIFT;
-    let p0 = pt(a.u + a.u_size / 2.0, a.v + a.iv);
-    let p3 = pt(b.u + b.u_size / 2.0, b.v + b.iv);
-    cubic(axes, [p0, pt(p0.x, top), pt(p3.x, top), p3], 0.5)
+    let r = back.expect("a back edge's route");
+    let (_, _, cu_a, cv_a) = a.half(axes);
+    let (_, _, cu_b, cv_b) = b.half(axes);
+    let mut pts: Vec<Pt> = if r.out_lift {
+        vec![pt(cu_a + r.out, a.lift_side(axes, r.out)), pt(cu_a + r.out, r.lane)]
+    } else {
+        vec![pt(a.far_side(axes, r.out), cv_a + r.out), pt(r.run_out, cv_a + r.out), pt(r.run_out, r.lane)]
+    };
+    let lane_from = pts.len() - 1;
+    if r.in_lift {
+        pts.extend([pt(cu_b + r.into, r.lane), pt(cu_b + r.into, b.lift_side(axes, r.into))]);
+    } else {
+        pts.extend([pt(r.run_in, r.lane), pt(r.run_in, cv_b + r.into), pt(b.near_side(axes, r.into), cv_b + r.into)]);
+    }
+    let q: Vec<Pt> = pts.iter().map(|p| axes.xy(p.x, p.y)).collect();
+    rounded(&q, At::Line(q[lane_from], q[lane_from + 1]))
+}
+
+/// A polyline with rounded corners, its label on `at`.
+fn rounded(q: &[Pt], at: At) -> Curve {
+    let mut d = format!("M {} {}", q[0].x, q[0].y);
+    let mut points = Vec::new();
+    let mut from = q[0];
+    for i in 1..q.len() - 1 {
+        let (prev, p, next) = (q[i - 1], q[i], q[i + 1]);
+        let (l0, l1) = ((p.x - prev.x).hypot(p.y - prev.y), (next.x - p.x).hypot(next.y - p.y));
+        let r = CORNER.min(l0 / 2.0).min(l1 / 2.0);
+        let toward =
+            |o: Pt, len: f64| if len > 0.0 { pt(p.x + (o.x - p.x) * r / len, p.y + (o.y - p.y) * r / len) } else { p };
+        let (s, e) = (toward(prev, l0), toward(next, l1));
+        d += &format!(" L {} {} C {} {}, {} {}, {} {}", s.x, s.y, p.x, p.y, p.x, p.y, e.x, e.y);
+        points.extend(sample(&At::Line(from, s), 8));
+        points.extend(sample(&At::Bez([s, p, p, e]), 4));
+        from = e;
+    }
+    let last = q[q.len() - 1];
+    d += &format!(" L {} {}", last.x, last.y);
+    points.extend(sample(&At::Line(from, last), 8));
+    Curve { d, points, at, t0: 0.5 }
 }
 
 fn grow(r: Rect, by: f64) -> Rect {
@@ -753,8 +855,42 @@ fn layout_pass(
 
     let head_v = if dir == Dir::LR { GROUP_HEAD } else { 0.0 };
     let head_u = if dir == Dir::TB { GROUP_HEAD } else { 0.0 };
-    let has_backward = valid.iter().enumerate().any(|(i, e)| back.contains(&i) || layer(&e.to) < layer(&e.from));
-    let top = PAD + if has_backward { LOOP_LIFT } else { 0.0 };
+    let sizes: Vec<Option<LabelSize>> = valid
+        .iter()
+        .map(|e| e.label.as_deref().filter(|l| !l.is_empty()).map(|l| label_size(l, axes.label_chars)))
+        .collect();
+    // Back edges run along lanes out past the nodes' near side along v, the shortest innermost, each lane clear of
+    // the labels on the lanes inside it. An end leaves or enters through the side facing the lanes when no other node
+    // in its layer is in the way, else through the layer's far side (leaving) or near side (entering).
+    let backward: Vec<usize> = {
+        let mut b: Vec<usize> = (0..valid.len()).filter(|&i| layer(&valid[i].to) < layer(&valid[i].from)).collect();
+        b.sort_by_key(|&i| (layer(&valid[i].from) - layer(&valid[i].to), i));
+        b
+    };
+    let first_in_layer = |id: &str| columns[layer(id)].first() == Some(&node_ix[id]);
+    let need = |i: usize| sizes[i].as_ref().map_or(0.0, |s| axes.label_v(s.width, s.height) / 2.0);
+    let mut lane_offset: HashMap<usize, f64> = HashMap::new();
+    for (k, &i) in backward.iter().enumerate() {
+        let (hi, lo) = (layer(&valid[i].from), layer(&valid[i].to));
+        let mut offset = BACK_LANE.max(need(i) + LABEL_CLEAR);
+        for &j in &backward[..k] {
+            if layer(&valid[j].to) <= hi && lo <= layer(&valid[j].from) {
+                offset = offset.max(lane_offset[&j] + need(i).max(need(j)) + BACK_STEP);
+            }
+        }
+        lane_offset.insert(i, offset);
+    }
+    let reserve = backward.iter().map(|&i| lane_offset[&i] + need(i) + LABEL_CLEAR).fold(LOOP_LIFT, f64::max);
+    let front_extra =
+        if backward.iter().any(|&i| layer(&valid[i].to) == 0 && !first_in_layer(&valid[i].to)) { END_RUN } else { 0.0 };
+    let end_extra =
+        if backward.iter().any(|&i| layer(&valid[i].from) == layer_count - 1 && !first_in_layer(&valid[i].from)) {
+            END_RUN
+        } else {
+            0.0
+        };
+    let has_backward = !backward.is_empty();
+    let top = PAD + if has_backward { reserve } else { 0.0 };
     let extent = |count: f64| count * v_size + (count - 1.0) * v_gap;
     let track_count = bands.iter().map(|b| b.track).max().unwrap_or(0) + 1;
     let mut cursor = top;
@@ -775,10 +911,6 @@ fn layout_pass(
     let spans: Vec<(usize, usize)> = named.iter().map(|&b| (bands[b].first, bands[b].last)).collect();
     let closing = |l: usize| if spans.iter().any(|s| s.1 == l) { GROUP_PAD } else { 0.0 };
     let opening = |l: usize| if spans.iter().any(|s| s.0 == l) { GROUP_PAD + head_u } else { 0.0 };
-    let sizes: Vec<Option<LabelSize>> = valid
-        .iter()
-        .map(|e| e.label.as_deref().filter(|l| !l.is_empty()).map(|l| label_size(l, axes.label_chars)))
-        .collect();
     let gaps: Vec<f64> = (0..layer_count.saturating_sub(1))
         .map(|l| {
             let label = valid
@@ -803,7 +935,7 @@ fn layout_pass(
             ) + extra.get(l).copied().unwrap_or(0.0)
         })
         .collect();
-    let mut u_start = vec![axes.u_pad + opening(0)];
+    let mut u_start = vec![axes.u_pad + opening(0) + front_extra];
     for (l, gap) in gaps.iter().enumerate() {
         let next = u_start[l] + u_sizes[l] + gap;
         u_start.push(next);
@@ -833,6 +965,7 @@ fn layout_pass(
                         + i as f64 * (v_size + v_gap),
                     iu,
                     iv,
+                    shape: nodes[node].shape(),
                 });
             }
         }
@@ -902,10 +1035,86 @@ fn layout_pass(
     let mut obstacles: Vec<Rect> = placed.iter().map(|p| grow(shape_box(p), 6.0)).collect();
     obstacles.extend(groups.iter().flat_map(group_obstacles));
     let mut crowded: Vec<(usize, f64)> = Vec::new();
+    // Ends that share a side of a node keep apart: along the side facing the lanes, sources before targets and the
+    // inner lanes' sources first, so no lane crosses another's end; on a layer's far or near side, toward the lanes,
+    // clear of the forward edges at its middle.
+    let mut lift_ends: HashMap<usize, Vec<(usize, bool)>> = HashMap::new();
+    let mut side_ends: HashMap<usize, Vec<(usize, bool)>> = HashMap::new();
+    for &i in &backward {
+        for (node, out) in [(ends_ix[i].0, true), (ends_ix[i].1, false)] {
+            let id = if out { &valid[i].from } else { &valid[i].to };
+            let map = if first_in_layer(id) { &mut lift_ends } else { &mut side_ends };
+            map.entry(node).or_default().push((i, out));
+        }
+    }
+    let mut end_shift: HashMap<(usize, bool), f64> = HashMap::new();
+    for list in lift_ends.values_mut() {
+        list.sort_by(|x, y| {
+            let key = |e: &(usize, bool)| (!e.1, if e.1 { lane_offset[&e.0] } else { -lane_offset[&e.0] });
+            key(x).partial_cmp(&key(y)).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let m = list.len() as f64;
+        for (k, e) in list.iter().enumerate() {
+            end_shift.insert(*e, (k as f64 - (m - 1.0) / 2.0) * END_SPREAD);
+        }
+    }
+    for list in side_ends.values() {
+        for (k, e) in list.iter().enumerate() {
+            end_shift.insert(*e, -(k as f64 + 1.0) * END_SPREAD);
+        }
+    }
+    let lift_edge =
+        |p: &Placed, n: usize| p.v - if bands[band_of(&bands, n)].name.is_some() { GROUP_PAD + head_v } else { 0.0 };
+    let back_routes: HashMap<usize, BackRoute> = backward
+        .iter()
+        .map(|&i| {
+            let (a, b) = (&placed[ends_ix[i].0], &placed[ends_ix[i].1]);
+            let near = (0..nodes.len())
+                .filter(|&n| {
+                    let l = placed[place_ix[&n]].layer;
+                    l >= b.layer && l <= a.layer
+                })
+                .map(|n| lift_edge(&placed[place_ix[&n]], n))
+                .fold(f64::INFINITY, f64::min);
+            let (hu_a, hv_a, _, _) = a.half(&axes);
+            let (hu_b, hv_b, _, _) = b.half(&axes);
+            let (out_lift, in_lift) = (first_in_layer(&valid[i].from), first_in_layer(&valid[i].to));
+            let clamp = |d: f64, h: f64| d.clamp(-0.6 * h, 0.6 * h);
+            let out = end_shift[&(i, true)];
+            let into = end_shift[&(i, false)];
+            let run_out = a.u + a.u_size + gaps.get(a.layer).map_or(END_RUN, |g| g / 2.0);
+            let run_in = b.u - if b.layer > 0 { gaps[b.layer - 1] / 2.0 } else { END_RUN };
+            let route = BackRoute {
+                out_lift,
+                in_lift,
+                lane: near - lane_offset[&i],
+                out: clamp(out, if out_lift { hu_a } else { hv_a }),
+                into: clamp(into, if in_lift { hu_b } else { hv_b }),
+                run_out,
+                run_in,
+            };
+            (i, route)
+        })
+        .collect();
+    // Edges between the same two nodes the same way run side by side.
+    let mut parallel = vec![0.0; valid.len()];
+    let mut pairs: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    for i in 0..valid.len() {
+        if placed[ends_ix[i].1].layer > placed[ends_ix[i].0].layer {
+            pairs.entry(ends_ix[i]).or_default().push(i);
+        }
+    }
+    for list in pairs.values() {
+        let m = list.len() as f64;
+        for (k, &i) in list.iter().enumerate() {
+            parallel[i] = (k as f64 - (m - 1.0) / 2.0) * PARALLEL_GAP;
+        }
+    }
     let curves: Vec<Curve> = (0..valid.len())
         .map(|i| {
             let (a, b) = (&placed[ends_ix[i].0], &placed[ends_ix[i].1]);
-            route(&axes, &gaps, a, b, &placed, lanes[i], &|| label_u(a.layer.min(b.layer)))
+            let label_u = || label_u(a.layer.min(b.layer));
+            route(&axes, &gaps, a, b, lanes[i], parallel[i], back_routes.get(&i), &label_u)
         })
         .collect();
     let others = |i: usize| -> Vec<Pt> {
@@ -965,6 +1174,7 @@ fn layout_pass(
         + u_sizes[layer_count - 1]
         + closing(layer_count - 1)
         + axes.u_pad
+        + end_extra
         + if has_same_layer { 80.0 } else { 0.0 };
     let v_total = (cursor + PAD).max(max_lane + LANE_EDGE);
     let size = axes.xy(u_size, v_total);

@@ -13,6 +13,7 @@ import {
   mapLabels,
   mapLayout,
   mapRef,
+  MERCATOR_LATS,
   MIN_SPAN,
   placePoint,
   PROJECTIONS,
@@ -199,7 +200,29 @@ export function checkMap(s, p, errors, warnings) {
   if (errors.length > before) return;
   checkStateSteps(s, p, errors, warnings);
   if (errors.length > before) return;
+  if (s.projection === 'mercator') checkMercatorBand(s, p, warnings);
   checkGeometry(s, p, warnings);
+}
+
+/** A Mercator map shows only the latitudes MERCATOR_LATS, and leaves out what lies beyond them without a word. */
+function checkMercatorBand(s, p, warnings) {
+  const [south, north] = MERCATOR_LATS;
+  const off = (lngLat, at) => {
+    const lat = lngLat?.[1];
+    if (lat === undefined || (lat >= south && lat <= north)) return;
+    warnings.push(
+      `${at}: lies at ${fmt(lat)}°, outside the ${-south}° S to ${north}° N a Mercator map shows, so it is not drawn; use the default projection, or "natural-earth", which show the whole globe`,
+    );
+  };
+  (s.places ?? []).forEach((pl, j) => off(placePoint(pl.at), `${p}.places[${j}].at`));
+  (s.routes ?? []).forEach((r, j) =>
+    r.stops.forEach((stop, k) => {
+      if (isLatLng(stop)) off([stop[1], stop[0]], `${p}.routes[${j}].stops[${k}]`);
+    }),
+  );
+  (s.regions ?? []).forEach((g, j) =>
+    (g.outline ?? []).forEach((pt, k) => off([pt[1], pt[0]], `${p}.regions[${j}].outline[${k}]`)),
+  );
 }
 
 /** Where things land at each view: views too narrow to show detail, labels off the stage or on each other, lit items out of view. */

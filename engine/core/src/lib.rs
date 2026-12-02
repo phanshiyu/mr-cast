@@ -63,7 +63,13 @@ impl Project {
                 })
             })
             .collect();
-        let sources = props.storyboard.scenes.iter().map(|s| chrome::shell::source_line(s, &props.hunks)).collect();
+        // Only a pre-read reads `from`: any other video shows the code itself.
+        let sources = props
+            .storyboard
+            .scenes
+            .iter()
+            .map(|s| if props.preread { chrome::shell::source_line(s, &props.hunks) } else { None })
+            .collect();
         let sketches = props.storyboard.scenes.iter().map(chrome::shell::illustrative).collect();
         Project { props, timeline, scenes, sources, sketches }
     }
@@ -98,7 +104,7 @@ pub fn build_frame(project: &Project, frame: u32) -> DisplayList {
         let f = Frame { frame: local, duration: t.duration, segments: &t.segments };
         project.scenes[i].draw(&f, &mut dl);
         if let Some(fit) = &project.sources[i] {
-            chrome::shell::draw_source_line(&mut dl, fit);
+            chrome::shell::draw_source_line(&mut dl, fit, local, t.duration);
         }
         if let Some(fit) = &project.sketches[i] {
             chrome::shell::draw_illustrative(&mut dl, fit, local, t.duration);

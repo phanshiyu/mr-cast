@@ -71,8 +71,9 @@ export function mergeChoice(plan, body) {
  * Applies a choice from the plan page to plan.json. Returns `{ status: 200 }`, or an HTTP status and the error:
  * 409 while plan.json is missing or invalid (Claude may be rewriting it), 400 for a bad request.
  */
-export function writeChoice(dir, body) {
-  const current = readPlan(dir);
+export function writeChoice(dir, body, { preread = false } = {}) {
+  // A pre-read's plan is read as the terminal reads it, so a page cannot save a pick the terminal then rejects.
+  const current = readPlan(dir, { preread });
   if (!current) return { status: 409, error: 'plan.json does not exist yet' };
   if (current.errors.length) return { status: 409, error: `plan.json has errors: ${current.errors[0]}` };
   const merged = mergeChoice(current.plan, body);

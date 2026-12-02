@@ -1,4 +1,4 @@
-import { outputLines } from '../../shared/terminal.mjs';
+import { expandTerminalTabs, outputLines } from '../../shared/terminal.mjs';
 import { fitText, measure, type Fit } from '../../shared/textfit.mjs';
 import { SLOTS, sized } from '../fit/slots';
 import type { TerminalEntry, TerminalScene } from '../types';
@@ -103,7 +103,7 @@ function attempt(scene: TerminalScene, width: number, size: number) {
       y += fit.lines.length * rowH;
     }
     const lines = outputLines(entry).map((raw, l): PlacedOutputLine => {
-      const text = raw.replace(/\t/g, '  ').trimEnd();
+      const text = expandTerminalTabs(raw).trimEnd();
       const spaces = text.length - text.trimStart().length;
       const indent = Math.min(innerW / 2, measure(' '.repeat(spaces), { family: 'mono', weight: 400, size }));
       const fit = wrap(text.trimStart(), SLOTS.terminalOutput, innerW - indent, size, `entries[${index}].output`);

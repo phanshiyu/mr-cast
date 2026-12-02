@@ -2,6 +2,7 @@
 //! frames; a frame that draws what the frame before drew (equal display-list fingerprints, at the same size) is
 //! not drawn again, so a settled scene costs almost nothing while it plays.
 
+use mrc_core::model::Picture;
 use mrc_core::{FrameRenderer, Pixmap, Project, build_frame, frame_size, render_list_into};
 use wasm_bindgen::prelude::*;
 
@@ -21,6 +22,22 @@ impl Player {
     pub fn new(props: &str) -> Result<Player, JsError> {
         let project = Project::from_json(props).map_err(|e| JsError::new(&e))?;
         Ok(Player { project, renderer: FrameRenderer::default(), pixmap: None, drawn: None })
+    }
+
+    /// Hands over one of the run's pictures, decoded by the page as straight RGBA8 rows, under its source as
+    /// images.json names it. The core reads no files, so without this an image scene draws its placeholder. Returns
+    /// false when the size and the data disagree. Call `refresh` once every picture is in.
+    #[wasm_bindgen(js_name = addPicture)]
+    pub fn add_picture(&mut self, src: &str, width: u32, height: u32, rgba: &[u8]) -> bool {
+        let Some(picture) = Picture::from_rgba8(width, height, rgba) else { return false };
+        self.project.props.pictures.insert(src.to_string(), picture);
+        true
+    }
+
+    /// Prepares the scenes again from the props, so the pictures added since they loaded are drawn.
+    pub fn refresh(&mut self) {
+        self.project = Project::new(self.project.props.clone());
+        self.drawn = None;
     }
 
     /// The video's length in frames.
@@ -126,7 +143,7 @@ mod tests {
         let p = Player::new(PROPS).unwrap_or_else(|_| panic!("props"));
         let c = p.chapters();
         assert!(c.starts_with(r#"[{"title":"Why","from":0,"to":"#), "{c}");
-        assert!(c.contains(r#"{"title":"text","from":"#), "{c}");
+        assert!(c.contains(r#"{"title":"Overview","from":"#), "{c}");
         assert_eq!(json_string("a\"b\\c\n"), r#""a\"b\\c\u000a""#);
     }
 }

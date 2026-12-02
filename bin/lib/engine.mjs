@@ -109,16 +109,17 @@ async function highlighter() {
 }
 
 /**
- * Writes the props the engine draws from into `dir`: the storyboard, hunks, voice timing and images, plus the syntax colours.
- * Returns the file, which the caller removes when the engine is done.
+ * Writes the props the engine draws from into `dir`: the storyboard, hunks, voice timing and images, plus the syntax colours,
+ * and whether the video is a pre-read. Returns the file, which the caller removes when the engine is done.
  */
-export async function writeProps(dir, { storyboard, hunks, voiceover = null, images = {} }) {
+export async function writeProps(dir, { storyboard, hunks, voiceover = null, images = {}, preread = false }) {
   const { syntaxColours } = await highlighter();
   const file = path.join(dir, `.engine-props-${process.pid}-${Date.now()}.json`);
   const props = {
     storyboard,
     hunks,
     showCaptions: true,
+    preread,
     voiceover,
     images,
     highlight: syntaxColours(storyboard, hunks),

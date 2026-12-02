@@ -139,7 +139,7 @@ function checkRevealed(s, p, hunks, [prefixes, field, what], warnings) {
   const missed = Array.from({ length: count }, (_, n) => n).filter((n) => !named.has(n));
   if (missed.length && named.size) {
     warnings.push(
-      `${p}.steps: no step names ${what}${missed.length === 1 ? '' : 's'} ${missed.join(', ')}, so ${missed.length === 1 ? 'it appears' : 'they appear'} with a neighbouring step unnamed; give every ${what} a step`,
+      `${p}.steps: no step names ${missed.length === 1 ? what : field} ${missed.join(', ')}, so ${missed.length === 1 ? 'it appears' : 'they appear'} with a neighbouring step unnamed; give every ${what} a step`,
     );
   }
 }

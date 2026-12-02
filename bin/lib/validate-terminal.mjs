@@ -1,7 +1,28 @@
 // Checks for the terminal scene, mirroring src/types.ts. Pushes human/LLM-readable strings onto `errors`
 // and `warnings`, like the checks in validate.mjs.
 
-export function checkTerminal(s, p, errors) {
+import { buildFrames, FPS, sceneSegments } from '../../shared/timing.mjs';
+
+/** Frames the engine (scenes/terminal.rs) holds the last entry before the narration ends, and an entry's natural share. */
+const HOLD = 30;
+const ENTRY_FRAMES = 12;
+
+/**
+ * A terminal without steps plays its entries in turn during the narration; when the narration is too short for them,
+ * the engine squeezes them, and they flash by.
+ */
+function checkTerminalPace(s, p, warnings) {
+  if (Array.isArray(s.steps) && s.steps.length) return;
+  const [narration] = sceneSegments(s);
+  const from = Math.max(buildFrames('terminal'), narration.voiceFrom);
+  const room = narration.from + narration.durationInFrames - HOLD - from;
+  if (room >= s.entries.length * ENTRY_FRAMES) return;
+  warnings.push(
+    `${p}.entries: ${s.entries.length} entries play during a narration of ${(narration.durationInFrames / FPS).toFixed(1)} s, too fast to follow; walk them in steps, or say more in the narration`,
+  );
+}
+
+export function checkTerminal(s, p, errors, warnings) {
   for (const k of ['title', 'window'])
     if (s[k] !== undefined && typeof s[k] !== 'string') errors.push(`${p}.${k}: must be a string`);
   if (!Array.isArray(s.entries) || s.entries.length === 0)
@@ -28,4 +49,5 @@ export function checkTerminal(s, p, errors) {
     if (entry.exit !== undefined && !Number.isInteger(entry.exit))
       errors.push(`${q}.exit: must be a whole number, 0 for success`);
   });
+  checkTerminalPace(s, p, warnings);
 }

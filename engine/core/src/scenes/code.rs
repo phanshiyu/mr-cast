@@ -25,7 +25,7 @@ use crate::theme::{
     ACCENT, ACCENT_SOFT, ADD, ADD_BG, BORDER, BORDER_STRONG, CODE_TAB_SIZE, DEL, DEL_BG, FAINT, MUTED, RAISED, SURFACE,
     TEXT, WARN, code_columns, content_box,
 };
-use crate::timing::{FPS, js_round};
+use crate::timing::{FPS, SCENE_EXIT_FRAMES, js_round};
 use crate::timing::{Segment, cue_frame};
 use serde::Deserialize;
 use serde_json::Value;
@@ -37,13 +37,16 @@ const VISITED_OPACITY: f64 = 0.6;
 const DIM_OPACITY: f64 = 0.3;
 
 const SIGN_W: f32 = 26.0;
+/// The narrowest line number column, with one number per row (split, or a source snippet) and with two (morph).
 const SPLIT_NUMBER_W: f32 = 66.0;
 const MORPH_NUMBER_W: f32 = 58.0;
-const SPLIT_GUTTER_W: f32 = SPLIT_NUMBER_W + SIGN_W;
-const MORPH_GUTTER_W: f32 = MORPH_NUMBER_W * 2.0 + SIGN_W;
+/// Room right of a line number, and the least left of it.
+const NUMBER_PAD: (f64, f64) = (14.0, 8.0);
 const HARD_MIN: f64 = 10.0;
 const CODE_RIGHT_PAD: f64 = 14.0;
 const PANEL_PAD: f32 = 18.0;
+/// How far a scrolled panel fades its rows out at an edge, so a row the edge cuts is not drawn sliced in half.
+const SCROLL_FADE: f32 = 26.0;
 const HEADER_H: f32 = 92.0;
 const HEADER_GAP: f32 = 22.0;
 const CALLOUT_W: f32 = 420.0;
@@ -218,6 +221,16 @@ fn typing_schedule(
         }
         ends.push(at);
     }
+    // A blank line no step types, below a typed one, is the Enter after it: it appears, cursor and all, once that
+    // line is typed, rather than standing alone as a line number before any code around it.
+    for r in 0..lines.len() {
+        if lines[r].is_none()
+            && texts[r].trim().is_empty()
+            && let Some((from, n, per)) = r.checked_sub(1).and_then(|q| lines[q])
+        {
+            lines[r] = Some((from + n as f64 / per, 0, per));
+        }
+    }
     Typing { lines, ends }
 }
 
@@ -249,8 +262,9 @@ struct OutputPane {
     width: f32,
     title: Fit,
     lines: Vec<(usize, Fit, f32, f32)>,
-    /// When each step's output starts printing.
+    /// When each step's output starts printing, and the frames between its lines.
     starts: Vec<f64>,
+    gaps: Vec<f64>,
 }
 
 fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) -> OutputPane {
@@ -264,7 +278,7 @@ fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) ->
             let mut slot = Slot::named("terminalOutput", inner);
             slot.size = OUTPUT_FONT;
             slot.min = OUTPUT_FONT;
-            let fit = fit_text(raw.replace('\t', "  ").trim_end(), &slot);
+            let fit = fit_text(super::terminal::expand_tabs(raw).trim_end(), &slot);
             let h = fit.lines.len().max(1) as f64 * row_h;
             lines.push((k, fit, y as f32, h as f32));
             y += h;
@@ -276,6 +290,7 @@ fn layout_output(steps: &[CodeStep], title: Option<&str>, x: f64, width: f64) ->
         title: fit_text(title.unwrap_or("Output"), &Slot::named("terminalWindow", width - 140.0)),
         lines,
         starts: Vec::new(),
+        gaps: Vec::new(),
     }
 }
 
@@ -380,8 +395,24 @@ fn range_text(h: &Hunk) -> String {
     }
 }
 
-fn morph_gutter_w(h: &Hunk) -> f32 {
-    if h.status == HunkStatus::Source { SPLIT_GUTTER_W } else { MORPH_GUTTER_W }
+/// Whether each row shows its old and new line numbers: a morph of a diff does, like a unified diff.
+fn two_numbers(h: &Hunk, view: View) -> bool {
+    view == View::Morph && h.status != HunkStatus::Source
+}
+
+/// Width of a line number column: wide enough for the hunk's longest number at the largest size the view draws its
+/// numbers (`numberW`).
+fn number_w(h: &Hunk, view: View) -> f32 {
+    let base = if two_numbers(h, view) { MORPH_NUMBER_W } else { SPLIT_NUMBER_W };
+    let digits = h.lines.iter().flat_map(|l| [l.old_line, l.new_line]).flatten().map(|n| n.to_string().len()).max();
+    let size = js_round((if view == View::Split { 20.0 } else { 23.0 }) * 0.85);
+    let widest = measure(&"0".repeat(digits.unwrap_or(0)), &Font::new(Family::Mono, 400.0, size));
+    base.max((widest.ceil() + NUMBER_PAD.0 + NUMBER_PAD.1) as f32)
+}
+
+/// Width of the line numbers and the change sign before a row's code (`gutterW`).
+fn gutter_w(h: &Hunk, view: View) -> f32 {
+    number_w(h, view) * if two_numbers(h, view) { 2.0 } else { 1.0 } + SIGN_W
 }
 
 /// Width of the status pill and the line counts on either side of the path (`headerChrome`).
@@ -394,6 +425,60 @@ fn header_chrome(h: &Hunk) -> f64 {
         measure(&format!("+{}", h.additions), &mono) + measure(&format!("−{}", h.deletions), &mono) + 28.0
     };
     pill + 44.0 + counts + 8.0 + measure(&range_text(h), &mono)
+}
+
+/// The smallest size a path too long for one line wraps at, to stay inside the header.
+const PATH_WRAP_MIN: f64 = 14.0;
+
+/// JetBrains Mono's `line-height: normal` at `size`, which the header's path and hunk header are drawn at.
+fn mono_line(size: f64) -> f64 {
+    line_metrics(Face::Mono, size as f32).normal as f64
+}
+
+/// `fit` cut to its first `n` lines, the last ending in "…" within `width`, and marked as not fitting.
+fn cut_to(mut fit: Fit, n: usize, width: f64) -> Fit {
+    if fit.lines.len() <= n {
+        return fit;
+    }
+    fit.lines.truncate(n.max(1));
+    fit.widths.truncate(n.max(1));
+    if let Some(run) = fit.lines.last_mut().and_then(|l| l.last_mut()) {
+        let mut t = run.text.trim_end().to_string();
+        while !t.is_empty() && measure(&format!("{t}…"), &fit.font) > width {
+            t.pop();
+        }
+        run.text = format!("{t}…");
+        if let Some(w) = fit.widths.last_mut() {
+            *w = measure(&run.text, &fit.font);
+        }
+    }
+    fit.width = fit.widths.iter().copied().fold(0.0, f64::max);
+    fit.height = fit.lines.len() as f64 * fit.size * fit.line_height;
+    fit.fits = false;
+    fit
+}
+
+/// The header's path and hunk header (`headerFits`): the hunk header on one line, cut short when it is too long;
+/// the path on one line, else wrapped at the largest size from 22 px down to PATH_WRAP_MIN whose lines fit the
+/// header's height with the hunk header, else cut short at that size.
+fn header_fits(path: &str, header: Option<&str>, width: f64) -> (Fit, Option<Fit>) {
+    let header = header.map(|h| cut_to(fit_text(h, &Slot::named("hunkHeader", width)), 1, width));
+    let room = HEADER_H as f64 - header.as_ref().map_or(0.0, |h| 6.0 + mono_line(h.size));
+    let slot = Slot::named("codePath", width);
+    let one = fit_text(path, &slot);
+    if one.fits {
+        return (one, header);
+    }
+    let mut size = slot.min;
+    while size >= PATH_WRAP_MIN {
+        let lines = (room / mono_line(size)).floor().max(1.0) as usize;
+        let fit = fit_text_at(path, &Slot { lines, ..slot.clone() }, size);
+        if fit.fits || size == PATH_WRAP_MIN {
+            return (cut_to(fit, lines, width), header);
+        }
+        size -= 1.0;
+    }
+    (one, header)
 }
 
 fn expand_tabs(text: &str) -> String {
@@ -505,9 +590,10 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     }
     let inner = panel_w - 2.0;
     let column = match view {
-        View::Split => (inner - 1.0) / 2.0 - SPLIT_GUTTER_W as f64,
-        View::Morph => inner - morph_gutter_w(&hunk) as f64,
-    } - CODE_RIGHT_PAD;
+        View::Split => (inner - 1.0) / 2.0,
+        View::Morph => inner,
+    } - gutter_w(&hunk, view) as f64
+        - CODE_RIGHT_PAD;
     let mut code_slot = Slot::named("code", column);
     code_slot.size = if view == View::Split { 20.0 } else { 23.0 };
     code_slot.min = HARD_MIN;
@@ -539,6 +625,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         _ => hunk.file.clone(),
     };
     let text_w = bw - header_chrome(&hunk);
+    let (path, header) = header_fits(&path_text, hunk.header.as_deref().filter(|h| !h.is_empty()), text_w);
     let last_old = raw.get("steps").and_then(Value::as_array).and_then(|s| {
         s.iter().rposition(|st| {
             st.get("lines").is_none_or(Value::is_null) && st.get("oldLines").is_some_and(|v| !v.is_null())
@@ -574,6 +661,15 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                 }
             })
             .collect();
+        // A step's lines print OUTPUT_LINE_GAP apart, closer when that would run past the next step or the scene's end.
+        o.gaps = (0..scene.steps.len())
+            .map(|k| {
+                let n = o.lines.iter().filter(|l| l.0 == k).count();
+                let end = input.segments.get(k + 2).map_or(input.duration - SCENE_EXIT_FRAMES - 6.0, |s| s.from);
+                let room = (end - 3.0 - o.starts[k]) / n.saturating_sub(1).max(1) as f64;
+                OUTPUT_LINE_GAP.min(room.max(0.0))
+            })
+            .collect();
         o
     });
     let mut view = CodeView {
@@ -585,12 +681,8 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         marks: Vec::new(),
         first_row: Vec::new(),
         shell: Shell::new(raw),
-        path: fit_text(&path_text, &Slot::named("codePath", text_w)),
-        header: hunk
-            .header
-            .as_deref()
-            .filter(|h| !h.is_empty())
-            .map(|h| fit_text(h, &Slot::named("hunkHeader", text_w))),
+        path,
+        header,
         diagram_top: steps.as_ref().map_or(0.0, |s| ((panel_h - s.height - flow_block) / 2.0).max(0.0)) as f32,
         steps,
         tokens,
@@ -682,7 +774,8 @@ impl CodeView {
         if steps.is_empty() {
             return;
         }
-        self.marks = (0..steps.len()).map(|k| self.code_targets(&steps, k)).collect();
+        let range_of = line_focus_ranges(input.scene, &self.hunk);
+        self.marks = (0..steps.len()).map(|k| self.code_targets(&steps, &range_of, k)).collect();
         // A review flag draws in its finding's severity (`flaggedFinding`).
         let findings = crate::review::findings(&input.props.storyboard);
         let ink_of = |step: &Value| -> Option<InkOf> {
@@ -697,8 +790,9 @@ impl CodeView {
         self.camera = camera.moves().then_some(camera);
     }
 
-    /// Where step k's lines and token sit once its camera move has settled (`codeTargets`).
-    fn code_targets(&self, steps: &[Value], k: usize) -> Option<MarkTargets> {
+    /// Where step k's lines and token sit once its camera move has settled (`codeTargets`). `range_of` is the step
+    /// each hunk line belongs to.
+    fn code_targets(&self, steps: &[Value], range_of: &[Option<usize>], k: usize) -> Option<MarkTargets> {
         let step = steps.get(k)?;
         let (bw, bh) = content_box(false);
         let panel_top = HEADER_H as f64 + HEADER_GAP as f64;
@@ -708,7 +802,7 @@ impl CodeView {
         let advance = font * MONO_DRAWN;
         let inner = self.panel_w as f64 - 2.0;
         let half = (inner - 1.0) / 2.0;
-        let gutter = morph_gutter_w(&self.hunk) as f64;
+        let gutter = gutter_w(&self.hunk, self.view) as f64;
         let stop = self.stops.get(k).copied().unwrap_or(0.0) as f64;
         let tops = self.row_tops(k);
         let old_only =
@@ -733,16 +827,23 @@ impl CodeView {
                 let x = if self.view == View::Morph {
                     1.0 + gutter
                 } else if slot.right == Some(i) && slot.left != Some(i) {
-                    1.0 + half + 1.0 + SPLIT_GUTTER_W as f64
+                    1.0 + half + 1.0 + gutter
                 } else {
-                    1.0 + SPLIT_GUTTER_W as f64
+                    1.0 + gutter
                 };
                 let w = 24f64.max(code_columns(&self.hunk.lines[i].text) as f64 * advance);
                 text_boxes.push((i, Bx::new(x - 4.0, y + 2.0, w + 8.0, row_h - 4.0), x, y));
             }
         }
-        let own: Vec<usize> =
-            self.slots.iter().filter(|s| s.step == Some(k)).flat_map(|s| [s.left, s.right]).flatten().collect();
+        // Only the lines the step names: a split row pairs them with lines of the other side that it may not.
+        let own: Vec<usize> = self
+            .slots
+            .iter()
+            .filter(|s| s.step == Some(k))
+            .flat_map(|s| [s.left, s.right])
+            .flatten()
+            .filter(|&i| range_of.get(i).copied().flatten() == Some(k))
+            .collect();
         let mut boxes = Vec::new();
         let lines: Vec<Bx> = text_boxes
             .iter()
@@ -910,7 +1011,7 @@ impl CodeView {
     /// The line number column(s) and the change sign, from x; returns where the code starts.
     fn gutter(&self, dl: &mut DisplayList, i: usize, numbers: &[Option<i64>], x: f32, row_h: f32) -> f32 {
         let line = &self.hunk.lines[i];
-        let w = if numbers.len() > 1 { MORPH_NUMBER_W } else { SPLIT_NUMBER_W };
+        let w = number_w(&self.hunk, self.view);
         let small = js_round(self.font as f64 * 0.85) as f32;
         let st = Style::mono(400.0, small);
         let mut pen = x;
@@ -1227,6 +1328,23 @@ impl SceneView for CodeView {
                             dl.pop_clip();
                         });
                     }
+                    // The panel's own colour fading in over rows scrolled past its top or running on past its bottom.
+                    let clear = SURFACE.alpha(0.0);
+                    let top = 1.0 + PANEL_PAD;
+                    if scroll > 0.5 {
+                        let fade = BoxStyle::fill(Paint::vertical(0.0, SCROLL_FADE, SURFACE, clear));
+                        dl.group(|dl| {
+                            dl.translate(0.0, top);
+                            dl.rect(1.0, 0.0, inner, SCROLL_FADE, fade);
+                        });
+                    }
+                    if content_h - scroll > vh + 0.5 {
+                        let fade = BoxStyle::fill(Paint::vertical(0.0, SCROLL_FADE, clear, SURFACE));
+                        dl.group(|dl| {
+                            dl.translate(0.0, top + vh - SCROLL_FADE);
+                            dl.rect(1.0, 0.0, inner, SCROLL_FADE, fade);
+                        });
+                    }
                     dl.pop_clip();
                     dl.pop_clip();
 
@@ -1283,7 +1401,9 @@ impl SceneView for CodeView {
                                     let top = focus_y + (last.1 - last_center);
                                     dl.group(|dl| {
                                         dl.fade(callout_appear as f32);
-                                        dl.fill_rect(10.0, top, 3.0, (ph + 28.0 - top).max(0.0), ACCENT);
+                                        // Between the change sign and the code, clear of the line numbers.
+                                        let x = 1.0 + gutter_w(&self.hunk, self.view) - 10.0;
+                                        dl.fill_rect(x, top, 3.0, (ph + 28.0 - top).max(0.0), ACCENT);
                                     });
                                 }
                                 self.callout_card(dl, c, 0.0, ph + 28.0, bx.w, callout_appear);
@@ -1369,7 +1489,8 @@ impl CodeView {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                let at = o.starts[l.0] + (i - first[&l.0]) as f64 * OUTPUT_LINE_GAP;
+                let gap = o.gaps.get(l.0).copied().unwrap_or(OUTPUT_LINE_GAP);
+                let at = o.starts[l.0] + (i - first[&l.0]) as f64 * gap;
                 clamped(frame, at, at + 3.0, 0.0, 1.0)
             })
             .collect();
@@ -1469,8 +1590,9 @@ impl CodeView {
             self.code(dl, i, x, center_base(Face::Mono, self.font, row_h));
             if strike > 0.0 {
                 let ch = width("0", Style::mono(400.0, self.font));
-                let w = ((code_columns(&line.text) + 2) as f32 * strike * ch).min(inner - MORPH_GUTTER_W - 18.0);
-                dl.fill_rect(MORPH_GUTTER_W, row_h / 2.0 - 1.0, w, 2.0, DEL);
+                let gutter = gutter_w(&self.hunk, self.view);
+                let w = ((code_columns(&line.text) + 2) as f32 * strike * ch).min(inner - gutter - 18.0);
+                dl.fill_rect(gutter, row_h / 2.0 - 1.0, w, 2.0, DEL);
             }
         });
     }

@@ -1,6 +1,6 @@
 import { Check, Copy, ListChecks } from 'lucide-react';
-import { useState } from 'react';
-import { plainText } from '../shared/markup.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { parseMarkup, plainText } from '../shared/markup.mjs';
 import { alsoText, flagText, readingChecklist, type ReadingOrder } from '../shared/reading.mjs';
 import { severityInk } from './components/theme';
 
@@ -15,11 +15,14 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
   onScene,
 }) => {
   const [copied, setCopied] = useState<Copied>('idle');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = async () => {
+    window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(`${readingChecklist(order)}\n`);
       setCopied('copied');
-      setTimeout(() => setCopied('idle'), 2000);
+      timer.current = window.setTimeout(() => setCopied('idle'), 2000);
     } catch {
       // A browser that refuses the clipboard gets the checklist to copy by hand; it stays until the next copy.
       setCopied('failed');
@@ -60,18 +63,26 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
       {order.groups.map((group, g) => (
         <div key={g} className="mb-3 last:mb-0">
           {group.title ? (
-            <div className="mb-1.5 text-xs font-medium text-slate-500">{plainText(group.title)}</div>
+            <div className="mb-1.5 text-xs font-medium text-slate-400">{plainText(group.title)}</div>
           ) : null}
           <ol className="flex flex-col gap-1.5">
             {group.items.map((item) => (
               <li key={item.hunkId} className="flex gap-3 text-sm">
-                <span className="w-5 shrink-0 text-right font-mono text-slate-500">{item.number}.</span>
-                <div className="min-w-0">
+                <span className="w-5 shrink-0 text-right font-mono text-slate-400">{item.number}.</span>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <span className="font-mono text-slate-200">
                     {item.where}
                     {alsoText(item)}
                   </span>
-                  <span className="text-slate-300"> {plainText(item.check)}</span>
+                  <span className="text-slate-300">
+                    {' '}
+                    <Markup text={item.check} />
+                  </span>
+                  {item.why ? (
+                    <div className="text-xs text-slate-400">
+                      <Markup text={item.why} />
+                    </div>
+                  ) : null}
                   {item.finding ? (
                     <div className="text-xs" style={{ color: severityInk[item.finding.severity] }}>
                       {flagText(item.finding)}
@@ -81,7 +92,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
                     <button
                       type="button"
                       onClick={() => onScene(item.explainedIn!.scene)}
-                      className="block text-xs text-slate-500 hover:text-indigo-300"
+                      className="block text-xs text-slate-400 hover:text-indigo-300"
                     >
                       Explained in: {item.explainedIn.chapter}
                     </button>
@@ -93,11 +104,13 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
         </div>
       ))}
       {order.skim.length ? (
-        <div className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-500">
+        <div className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-400">
           {order.skim.map((group, g) => (
             <div key={g}>
               Skim{group.title ? ` (${plainText(group.title)})` : ''}:{' '}
-              <span className="font-mono">{group.items.map((item) => item.where).join(', ')}</span>
+              <span className="font-mono [overflow-wrap:anywhere]">
+                {group.items.map((item) => item.where).join(', ')}
+              </span>
             </div>
           ))}
         </div>
@@ -105,3 +118,22 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
     </section>
   );
 };
+
+/** Text with its inline markup as the scene draws it: code in a monospace chip, bold kept; the rest plain. */
+const Markup: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {parseMarkup(text).runs.map((run, i) =>
+      run.code ? (
+        <code key={i} className="rounded bg-white/10 px-1 font-mono text-[0.9em] text-slate-100">
+          {run.text}
+        </code>
+      ) : run.bold ? (
+        <strong key={i} className="font-semibold text-slate-100">
+          {run.text}
+        </strong>
+      ) : (
+        <span key={i}>{run.text}</span>
+      ),
+    )}
+  </>
+);

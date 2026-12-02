@@ -64,7 +64,8 @@ fn attempt(findings: &[&Finding], width: f64, font: f64) -> (Layout, bool) {
             let place = fit_text_at(loc, &Slot::named("findingWhere", where_w), where_font);
             let claim = fit_text_at(&f.claim, &Slot::named("findingClaim", claim_w), font);
             fits &= claim.fits;
-            let h = claim.lines.len().max(1) as f64 * line_height + 2.0 * pad;
+            // A long file:line wraps, and its row grows to hold it.
+            let h = (claim.lines.len().max(1) as f64 * line_height).max(place.height) + 2.0 * pad;
             let row = Row { severity: f.severity.clone(), y, h, place, claim };
             y += h + ROW_GAP;
             row

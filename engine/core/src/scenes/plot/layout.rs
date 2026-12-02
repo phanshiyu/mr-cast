@@ -1049,10 +1049,13 @@ fn label_spots(geo: &Geo, w: f64, h: f64, side: Option<&str>) -> Vec<Px> {
             "below" => Some([x - w / 2.0, y + POINT_R + gap]),
             _ => None,
         };
-        return match side {
-            Some(s) => vec![spot(s).unwrap_or([f64::NAN, f64::NAN])],
-            None => ["above", "right", "left", "below"].iter().filter_map(|s| spot(s)).collect(),
-        };
+        // A side the author gives comes first; when it is blocked the label tries the others.
+        let mut out = vec![];
+        if let Some(s) = side {
+            out.push(spot(s).unwrap_or([f64::NAN, f64::NAN]));
+        }
+        out.extend(["above", "right", "left", "below"].iter().filter(|s| side != Some(**s)).filter_map(|s| spot(s)));
+        return out;
     }
     if let Some([[x0, y0], [x1, y1]]) = geo.arrow {
         let len = (x1 - x0).hypot(y1 - y0);
@@ -1076,7 +1079,35 @@ fn label_spots(geo: &Geo, w: f64, h: f64, side: Option<&str>) -> Vec<Px> {
     Vec::new()
 }
 
+/// Whether the segment from `a` to `b` crosses the rect (Liang-Barsky).
+fn crosses(r: &Rect, a: Px, b: Px) -> bool {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, a[0] - r.x), (dx, r.x + r.width - a[0]), (-dy, a[1] - r.y), (dy, r.y + r.height - a[1])] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+            if t0 > t1 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// How far a point's label keeps from the lines drawn near it: half a line's stroke and a little air.
+const LINE_CLEARANCE: f64 = 4.0;
+
 /// Each shown part's label, placed on the first spot that stays on the stage and clear of the rest (`plotLabels`).
+/// A point's label also keeps off the drawn lines and the points' guides.
 pub fn labels(m: &Model, axes: &Axes, geos: &[Geo], scope: &Scope, shown: &dyn Fn(&str) -> bool) -> Vec<Placed> {
     let mut placed: Vec<Placed> = Vec::new();
     let fixed: Vec<Rect> = axes
@@ -1102,6 +1133,24 @@ pub fn labels(m: &Model, axes: &Axes, geos: &[Geo], scope: &Scope, shown: &dyn F
         })
         .collect();
     parts.sort_by_key(|g| order(m.parts[g.part].kind));
+    let mut lines: Vec<(Px, Px)> = geos
+        .iter()
+        .filter(|g| g.visible)
+        .flat_map(|g| g.runs.iter().flat_map(|r| r.windows(2).map(|w| (w[0], w[1]))))
+        .collect();
+    for g in geos.iter().filter(|g| g.visible) {
+        if let (Some(dot), Item::Point { guides: true, .. }) = (g.dot, &m.parts[g.part].item) {
+            lines.push((dot, [dot[0], axes.x_axis_y]));
+            if let Some(yx) = axes.y_axis_x {
+                lines.push((dot, [yx, dot[1]]));
+            }
+        }
+    }
+    let on_line = |b: &Rect| {
+        let c = LINE_CLEARANCE;
+        let r = Rect { x: b.x - c, y: b.y - c, width: b.width + 2.0 * c, height: b.height + 2.0 * c };
+        lines.iter().any(|(a, z)| crosses(&r, *a, *z))
+    };
     for geo in parts {
         let part = &m.parts[geo.part];
         let mut sc = scope.clone();
@@ -1122,6 +1171,7 @@ pub fn labels(m: &Model, axes: &Axes, geos: &[Geo], scope: &Scope, shown: &dyn F
                             && g.visible
                             && g.box_.as_ref().is_some_and(|gb| overlaps(gb, b))
                     }))
+                && !(part.kind == Kind::Points && on_line(b))
         };
         let box_ = spots
             .iter()

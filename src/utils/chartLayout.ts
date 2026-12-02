@@ -82,6 +82,15 @@ function trimmed(v: number, digits: number): string {
   return Number(v.toPrecision(digits)).toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
+/** The compact steps a big value prints in: from what size, divided by what, and the letter after it. */
+const COMPACT: [number, number, string][] = [
+  [1e15, 1e15, 'P'],
+  [1e12, 1e12, 'T'],
+  [1e9, 1e9, 'B'],
+  [1e6, 1e6, 'M'],
+  [1e4, 1e3, 'k'],
+];
+
 /** What a value prints with: a `prefix` before the number, such as "$", and a `unit` after it, such as "ms". */
 export type Affix = { unit?: string; prefix?: string };
 
@@ -93,11 +102,11 @@ export type Affix = { unit?: string; prefix?: string };
 export function formatValue(v: number, { unit, prefix }: Affix): string {
   const abs = Math.abs(v);
   const sign = v < 0 ? MINUS : '';
-  let text: string;
-  if (abs >= 1e9) text = `${trimmed(abs / 1e9, 3)}B`;
-  else if (abs >= 1e6) text = `${trimmed(abs / 1e6, 3)}M`;
-  else if (abs >= 1e4) text = `${trimmed(abs / 1e3, 3)}k`;
-  else text = abs.toLocaleString('en-US', { maximumSignificantDigits: 4 });
+  // A step whose letter is the unit itself ("3B B" for bytes) is skipped for the next smaller one.
+  const step = COMPACT.find(([from, , letter]) => abs >= from && letter !== unit);
+  const text = step
+    ? `${trimmed(abs / step[1], 3)}${step[2]}`
+    : abs.toLocaleString('en-US', { maximumSignificantDigits: 4 });
   const head = sign + (prefix ?? '') + text;
   if (!unit) return head;
   return head + (TIGHT_UNITS.has(unit) ? '' : ' ') + unit;
@@ -124,7 +133,7 @@ export function niceTicks(min: number, max: number): number[] {
 
 type Direction = 'good' | 'bad' | 'neutral';
 
-/** The change from `a` to `b` as a badge: "−42%", or "×3.1" past a tripling. Null when `a` is 0. */
+/** The change from `a` to `b` as a badge: "−42%", or "×3.1" past a tripling from a positive value. Null when `a` is 0. */
 export function delta(
   a: number,
   b: number,
@@ -134,7 +143,11 @@ export function delta(
   const pct = ((b - a) / Math.abs(a)) * 100;
   const rounded = Math.abs(pct) >= 10 ? Math.round(pct) : Math.round(pct * 10) / 10;
   const text =
-    pct >= 200 ? `×${trimmed(b / a, 2)}` : rounded === 0 ? '±0%' : `${rounded > 0 ? '+' : MINUS}${Math.abs(rounded)}%`;
+    pct >= 200 && a > 0
+      ? `×${trimmed(b / a, 2)}`
+      : rounded === 0
+        ? '±0%'
+        : `${rounded > 0 ? '+' : MINUS}${Math.abs(rounded)}%`;
   if (rounded === 0 || !better) return { text, direction: 'neutral' };
   const improved = better === 'lower' ? pct < 0 : pct > 0;
   return { text, direction: improved ? 'good' : 'bad' };

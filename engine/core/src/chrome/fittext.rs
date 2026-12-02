@@ -2,6 +2,7 @@
 
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList};
+use crate::look;
 use crate::markup::Run;
 use crate::text::{Face, Style, baseline_in, line_metrics, shape};
 use crate::textfit::{CODE_PAD, CODE_SCALE, Fit, bold_weight};
@@ -94,11 +95,9 @@ fn pieces<'a>(fit: &Fit, line: &'a [Run], weight: f64) -> Vec<Piece<'a>> {
             }
             let w = if run.bold { bold_weight(weight) } else { weight };
             let text = if f.upper { run.text.to_uppercase() } else { run.text.clone() };
-            Piece {
-                run,
-                style: Style::new(f.family.into(), w as f32, f.size as f32).spacing(f.letter_spacing as f32),
-                text,
-            }
+            let style = Style::new(f.family.into(), w as f32, f.size as f32).spacing(f.letter_spacing as f32);
+            // On the board the line is laid out in the face it is written in, so its pieces stay together.
+            Piece { run, style: if look::board() { look::hand(style) } else { style }, text }
         })
         .collect()
 }

@@ -12,6 +12,7 @@ import { sceneSteps } from '../../shared/steps.mjs';
 import { refNames, resolveRef } from '../../shared/targets.mjs';
 import { READABLE_PX } from '../../shared/textfit.mjs';
 import { checkCameraCrops } from './validate-camera.mjs';
+import { fitMissingGlyphs, glyphProblem, missingGlyphs } from './validate-glyphs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ENTRY = path.join(ROOT, 'src/utils/report.ts');
@@ -78,9 +79,17 @@ export async function checkFit(storyboard, hunks, errors, warnings, images = {})
       if (message) warnings.push(`${where(scene, i, '')}: ${message}`);
     }
     const seen = new Set();
+    const boxed = new Set();
     for (const fit of fits) {
       const at = where(scene, i, fit.path);
       for (const e of fit.markupErrors) errors.push(`${at}: ${quote(fit.text)} column ${e.at}: ${e.message}`);
+      // Text the author did not write, such as a line of code, only warns: nothing in the storyboard changes it.
+      const boxes = fit.text && !boxed.has(fit.path) ? fitMissingGlyphs(fit) : [];
+      if (boxes.length) {
+        boxed.add(fit.path);
+        if (fit.severity === 'warning') warnings.push(`${at}: ${glyphProblem(boxes, { author: false })}`);
+        else errors.push(`${at}: ${glyphProblem(boxes)}`);
+      }
       if (!fit.fits) {
         const key = `${fit.path}\n${fit.slot}`;
         if (seen.has(key)) continue;
@@ -172,6 +181,9 @@ export function checkSpokenMarkup(scene, p, warnings) {
     ...sceneSteps(scene).map((step, j) => [`${p}.steps[${j}].say`, step?.say]),
   ];
   for (const [at, text] of spoken) {
+    // Spoken text is drawn only in burned-in captions, so a character no font has only warns.
+    const boxes = typeof text === 'string' ? missingGlyphs(text, 'sans') : [];
+    if (boxes.length) warnings.push(`${at}: ${glyphProblem(boxes, { shown: ' in burned-in captions' })}`);
     if (typeof text === 'string' && hasMarkup(text))
       warnings.push(
         `${at}: markup in spoken text is read as plain words and shown plain in the subtitles; remove it, and style the text on screen instead`,

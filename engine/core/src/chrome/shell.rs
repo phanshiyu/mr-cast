@@ -3,6 +3,7 @@
 
 use super::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
 use crate::anim::{CLAMP, clamped, interpolate};
+pub use crate::chapters::scene_chapter;
 use crate::display::DisplayList;
 use crate::textfit::{Fit, Slot, fit_text};
 use crate::theme::{ACCENT, SAFE, TEXT};
@@ -16,48 +17,6 @@ const TITLE_ONE_LINE_MIN: f64 = 42.0;
 const CALLOUT_W: f64 = 560.0;
 const CALLOUT_PAD_X: f64 = 22.0;
 const WITH_ASIDE: [&str; 8] = ["text", "graph", "state", "table", "er", "chart", "files", "review"];
-
-/// The chapter title: the scene's own `chapter`, else one for its type (shared/chapters.mjs).
-pub fn scene_chapter(scene: &Value) -> String {
-    if let Some(c) = scene.get("chapter").and_then(Value::as_str).filter(|c| !c.is_empty()) {
-        return c.to_string();
-    }
-    let ty = scene.get("type").and_then(Value::as_str).unwrap_or("");
-    if ty == "graph"
-        && scene
-            .get("nodes")
-            .and_then(Value::as_array)
-            .is_some_and(|n| n.iter().any(|n| n.get("shape").and_then(Value::as_str) == Some("decision")))
-    {
-        return "Flowchart".into();
-    }
-    match ty {
-        "text" => "Overview",
-        "graph" => "Architecture",
-        "code" => "Code change",
-        "flow" => "Data flow",
-        "sequence" => "Sequence",
-        "er" => "Data model",
-        "state" => "States",
-        "mermaid" => "Diagram",
-        "tests" => "Tests",
-        "table" => "Table",
-        "chart" => "Chart",
-        "timeline" => "Timeline",
-        "files" => "Files",
-        "review" => "Claude's review",
-        "reading" => "Reading order",
-        "compare" => "Compare",
-        "terminal" => "Terminal",
-        "layers" => "Layers",
-        "array" => "Step by step",
-        "memory" => "Memory",
-        "svg" => "Drawing",
-        "plot" => "Plot",
-        other => other,
-    }
-    .to_string()
-}
 
 /// Every callout text the scene shows: its own and the steps' (src/fit/callout.ts).
 fn callout_texts(scene: &Value) -> Vec<String> {
@@ -250,11 +209,18 @@ pub fn source_line(scene: &Value, hunks: &std::collections::HashMap<String, crat
     })
 }
 
-/// Draws a source line fit at the top right of the frame.
-pub fn draw_source_line(dl: &mut DisplayList, fit: &Fit) {
+/// How much a scene's corner tag shows at `frame`: in as the scene enters, out as it leaves.
+fn tag_opacity(frame: f64, duration: f64) -> f64 {
+    let exit_start = ENTER_FRAMES.max(duration - SCENE_EXIT_FRAMES);
+    interpolate(frame, &[0.0, ENTER_FRAMES, exit_start, duration], &[0.0, 1.0, 1.0, 0.0], CLAMP)
+}
+
+/// Draws a source line fit at the top right of the frame, fading with the scene.
+pub fn draw_source_line(dl: &mut DisplayList, fit: &Fit, frame: f64, duration: f64) {
     let w = crate::chrome::fittext::drawn_width(fit, &fit.lines[0], None);
+    let opacity = tag_opacity(frame, duration);
     dl.group(|dl| {
-        dl.fade(0.85);
+        dl.fade(0.85 * opacity as f32);
         draw_fit(dl, fit, 1920.0 - SAFE.right - w, 22.0, TextOpts::new(crate::theme::MUTED).normal());
     });
 }
@@ -319,8 +285,7 @@ pub fn illustrative(scene: &Value) -> Option<Fit> {
 
 /// Draws the illustrative tag at the stage's bottom right, just above the captions, fading with the scene.
 pub fn draw_illustrative(dl: &mut DisplayList, fit: &Fit, frame: f64, duration: f64) {
-    let exit_start = ENTER_FRAMES.max(duration - SCENE_EXIT_FRAMES);
-    let opacity = interpolate(frame, &[0.0, ENTER_FRAMES, exit_start, duration], &[0.0, 1.0, 1.0, 0.0], CLAMP);
+    let opacity = tag_opacity(frame, duration);
     let w = crate::chrome::fittext::drawn_width(fit, &fit.lines[0], None);
     let h = fit_height(fit, LineHeight::Normal);
     dl.group(|dl| {

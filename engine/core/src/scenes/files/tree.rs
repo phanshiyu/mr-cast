@@ -207,11 +207,12 @@ fn attempt(columns: &[Vec<TreeRow>], total_width: f64, font: f64, counts: bool) 
         })
         .fold(f64::NEG_INFINITY, f64::max);
     let has_notes = all.iter().any(|r| matches!(r, TreeRow::File { note: Some(n), .. } if !n.is_empty()));
-    let name_w = (name_need + 8.0).min(width * if has_notes { 0.46 } else { 0.7 });
+    let counts_w = if counts { COUNT_CHARS * font * 0.62 + 14.0 + BAR_MAX } else { 0.0 };
+    // The names leave room for the counts and their bar inside the column.
+    let room = if counts { width - name_x - COL_GAP - counts_w - PAD_X } else { f64::INFINITY };
+    let name_w = (name_need + 8.0).min(width * if has_notes { 0.46 } else { 0.7 }).min(room);
     let counts_x = counts.then_some(name_x + name_w + COL_GAP);
-    let note_x = counts_x.unwrap_or(name_x + name_w)
-        + if counts { COUNT_CHARS * font * 0.62 + 14.0 + BAR_MAX } else { 0.0 }
-        + COL_GAP;
+    let note_x = counts_x.unwrap_or(name_x + name_w) + counts_w + COL_GAP;
     let note_w = width - PAD_X - note_x;
     let mut heights = Vec::new();
     let mut rows = Vec::new();

@@ -400,7 +400,10 @@ impl SceneView for ReadingView {
             let more_at = START + n * stagger;
             let head = Style::sans(800.0, 20.0).spacing(2.5);
             let hl = line_metrics(Face::Sans, 20.0).normal;
-            dl.text("READ FIRST", head, ROW_PAD_X as f32, baseline_in(Face::Sans, 20.0, hl), MUTED);
+            // With every item routine there is nothing to read first, only the count of what to skim.
+            if !l.rows.is_empty() {
+                dl.text("READ FIRST", head, ROW_PAD_X as f32, baseline_in(Face::Sans, 20.0, hl), MUTED);
+            }
             for (i, row) in l.rows.iter().enumerate() {
                 self.row(dl, l, row, START + i as f64 * stagger, f.frame);
             }
@@ -412,8 +415,12 @@ impl SceneView for ReadingView {
                     let sans = Style::sans(400.0, 22.0);
                     let mono = Style::mono(400.0, 22.0);
                     let base = line_metrics(Face::Sans, 22.0).ascent.max(line_metrics(Face::Mono, 22.0).ascent);
-                    let y = l.height as f32 + 14.0 + base;
-                    let mut x = (ROW_PAD_X + NUMBER_W + COL_GAP) as f32;
+                    // Alone, the count takes the heading's place.
+                    let (y, mut x) = if l.rows.is_empty() {
+                        (base, ROW_PAD_X as f32)
+                    } else {
+                        (l.height as f32 + 14.0 + base, (ROW_PAD_X + NUMBER_W + COL_GAP) as f32)
+                    };
                     x += dl.text(&format!("{more}, in "), sans, x, y, MUTED);
                     dl.text("reading.md", mono, x, y, MUTED);
                 });

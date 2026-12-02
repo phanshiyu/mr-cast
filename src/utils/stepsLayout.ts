@@ -1,4 +1,4 @@
-import { fitTextAt, type Fit } from '../../shared/textfit.mjs';
+import { fitBlock, fitTextAt, type Fit } from '../../shared/textfit.mjs';
 import { SLOTS, sized } from '../fit/slots';
 import type { CodeScene } from '../types';
 
@@ -25,6 +25,8 @@ export interface StepLayout {
   fontSize: number;
   nodes: StepNodeLayout[];
   height: number;
+  /** Whether the stack fits its height, for the report. */
+  room?: Fit;
 }
 
 const outcomeFont = (fontSize: number) => Math.round(fontSize * 0.8);
@@ -58,7 +60,8 @@ function layoutAt(
 
 /**
  * The largest font at which every label and outcome fits in two lines and the stack fits `maxHeight`;
- * failing that, the smallest font with three lines each. `path(k)` names step k in the storyboard.
+ * failing that, the smallest font with three lines each, reported in `room` when even that runs past
+ * `maxHeight`. `path(k)` names step k in the storyboard.
  */
 export function layoutSteps(
   steps: FlowSteps,
@@ -72,5 +75,12 @@ export function layoutSteps(
       if (layout.fits && layout.height <= maxHeight) return layout;
     }
   }
-  return layoutAt(steps, width, FONT_MIN, ARROW_GAPS[ARROW_GAPS.length - 1]!, 3, path);
+  const last = layoutAt(steps, width, FONT_MIN, ARROW_GAPS[ARROW_GAPS.length - 1]!, 3, path);
+  const room = fitBlock(
+    path(0).replace(/\[0\]$/, ''),
+    'step diagram',
+    last.height <= maxHeight,
+    'the steps run past the bottom of the code panel; shorten the step labels and outcomes, use fewer steps, or shorten the callout',
+  );
+  return { ...last, room };
 }

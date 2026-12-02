@@ -16,6 +16,11 @@ const STUB: f64 = 40.0;
 const CLEARANCE: f64 = 10.0;
 const LABEL_HALF_H: f64 = 18.0;
 const FAN: f64 = 12.0;
+/// Room between two relations that share the channel between two columns, and the most the lanes may spread over.
+const CHANNEL_LANE: f64 = 24.0;
+const CHANNEL_ROOM: f64 = 140.0;
+/// Least room between a relation's label and the card its line leaves.
+const LABEL_CLEAR: f64 = 8.0;
 const MAX_ALIGN_SHIFT: f64 = 3.0 * ROW_H;
 const MAX_SEARCH: usize = 8;
 pub const RELATION_LABEL_MAX: f64 = 170.0;
@@ -526,11 +531,13 @@ fn dedupe(pts: &[Pt]) -> Vec<Pt> {
         }
         out.push(p);
     }
+    // A jog under half a pixel is no bend.
+    let near = |u: f64, v: f64| (u - v).abs() < 0.5;
     (0..out.len())
         .filter(|&i| {
             let p = out[i];
             let (Some(a), Some(b)) = (i.checked_sub(1).map(|j| out[j]), out.get(i + 1)) else { return true };
-            !((a.x == p.x && p.x == b.x) || (a.y == p.y && p.y == b.y))
+            !((near(a.x, p.x) && near(p.x, b.x)) || (near(a.y, p.y) && near(p.y, b.y)))
         })
         .map(|i| out[i])
         .collect()
@@ -622,7 +629,94 @@ fn point_along(pts: &[Pt], t: f64) -> Pt {
     pts[pts.len() - 1]
 }
 
-fn label_point(pts: &[Pt]) -> Pt {
+/// A relation's run up or down a channel between columns: which path, which segment, its span, and the heights at
+/// which it leaves sideways (true when to the right).
+struct ChannelRun {
+    path: usize,
+    seg: usize,
+    span: (f64, f64),
+    stubs: Vec<(f64, bool)>,
+}
+
+/// How many crossings an order of runs makes, left to right: a run's stub to the right crosses every run right of
+/// it whose span holds that height, and the same leftwards.
+fn channel_crossings(runs: &[&ChannelRun]) -> usize {
+    let within = |y: f64, r: &ChannelRun| y > r.span.0 + 0.5 && y < r.span.1 - 0.5;
+    let mut n = 0;
+    for (i, a) in runs.iter().enumerate() {
+        for b in &runs[i + 1..] {
+            n += a.stubs.iter().filter(|(y, right)| *right && within(*y, b)).count();
+            n += b.stubs.iter().filter(|(y, right)| !*right && within(*y, a)).count();
+        }
+    }
+    n
+}
+
+/// Every order of `0..n`, in lexicographic order.
+fn permutations(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![vec![]];
+    }
+    let mut out = Vec::new();
+    for first in 0..n {
+        for rest in permutations(n - 1) {
+            let mut p = vec![first];
+            p.extend(rest.into_iter().map(|k| if k >= first { k + 1 } else { k }));
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Relations that run up or down the same channel between two columns side by side in it, each in its own lane,
+/// in the order that crosses least.
+fn spread_channels(paths: &mut [Vec<Pt>], channels: &[f64]) {
+    for &x in channels {
+        let near = |v: f64| (v - x).abs() < 0.5;
+        let runs: Vec<ChannelRun> = paths
+            .iter()
+            .enumerate()
+            .flat_map(|(path, pts)| {
+                (0..pts.len().saturating_sub(1)).filter_map(move |seg| {
+                    let (a, b) = (pts[seg], pts[seg + 1]);
+                    if !near(a.x) || !near(b.x) || (a.y - b.y).abs() < 0.5 {
+                        return None;
+                    }
+                    let mut stubs = Vec::new();
+                    if seg > 0 {
+                        stubs.push((a.y, pts[seg - 1].x > x));
+                    }
+                    if let Some(c) = pts.get(seg + 2) {
+                        stubs.push((b.y, c.x > x));
+                    }
+                    Some(ChannelRun { path, seg, span: (a.y.min(b.y), a.y.max(b.y)), stubs })
+                })
+            })
+            .collect();
+        let n = runs.len();
+        if n < 2 {
+            continue;
+        }
+        let order = if n <= 5 {
+            permutations(n)
+                .into_iter()
+                .min_by_key(|o| channel_crossings(&o.iter().map(|&k| &runs[k]).collect::<Vec<_>>()))
+                .unwrap_or_default()
+        } else {
+            (0..n).collect()
+        };
+        let lane = CHANNEL_LANE.min(CHANNEL_ROOM / n as f64);
+        for (k, &r) in order.iter().enumerate() {
+            let dx = (k as f64 - (n as f64 - 1.0) / 2.0) * lane;
+            let run = &runs[r];
+            paths[run.path][run.seg].x += dx;
+            paths[run.path][run.seg + 1].x += dx;
+        }
+    }
+}
+
+/// Where a relation's label sits, `half` its half width: the middle of the longest run, clear of the cards.
+fn label_point(pts: &[Pt], half: f64) -> Pt {
     let (mut best, mut best_len) = (1usize, -1.0);
     for i in 1..pts.len() {
         let len = (pts[i].x - pts[i - 1].x).abs() + (pts[i].y - pts[i - 1].y).abs();
@@ -631,11 +725,20 @@ fn label_point(pts: &[Pt]) -> Pt {
             best = i;
         }
     }
-    if pts.len() > 1 {
-        pt((pts[best].x + pts[best - 1].x) / 2.0, (pts[best].y + pts[best - 1].y) / 2.0)
-    } else {
-        point_along(pts, 0.5)
+    if pts.len() < 2 {
+        return point_along(pts, 0.5);
     }
+    let (a, b) = (pts[best - 1], pts[best]);
+    let mid = pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    // On a level run that leaves a card, the label slides away from that card until it clears it, up to the run's
+    // far end; a run between two cards keeps its middle.
+    let (first, last) = (best == 1, best == pts.len() - 1);
+    if first == last || (a.y - b.y).abs() >= 0.5 {
+        return mid;
+    }
+    let (card, other) = if first { (a, b) } else { (b, a) };
+    let len = (other.x - card.x).abs();
+    pt(card.x + (other.x - card.x).signum() * len.min((len / 2.0).max(half + LABEL_CLEAR)), mid.y)
 }
 
 pub fn layout_er(entities: &[ErEntity], relations: &[ErRelation]) -> ErLayout {
@@ -744,18 +847,25 @@ pub fn layout_er(entities: &[ErEntity], relations: &[ErRelation]) -> ErLayout {
         mid: Pt,
         label: Option<Fit>,
     }
+    let mut paths: Vec<Vec<Pt>> = (0..valid.len())
+        .map(|i| route(anchored[2 * i], anchored[2 * i + 1], specs[i].0.card, specs[i].1.card, &placed, &grid))
+        .collect();
+    let cols = placed.iter().map(|p| p.col + 1).max().unwrap_or(1) as i64;
+    let channels: Vec<f64> =
+        (-1..cols).map(|c| c as f64 * (grid.card_w + COL_GAP) + grid.card_w + COL_GAP / 2.0).collect();
+    spread_channels(&mut paths, &channels);
     let routed: Vec<Routed> = valid
         .iter()
         .enumerate()
-        .map(|(i, rel)| {
+        .zip(paths)
+        .map(|((i, rel), points)| {
             let (from, to) = (anchored[2 * i], anchored[2 * i + 1]);
-            let points = route(from, to, specs[i].0.card, specs[i].1.card, &placed, &grid);
             let mid = match rel.label() {
                 Some(l) if rel.from == rel.to => pt(
                     points[1].x + from.side.normal().x * (label_half_width(l) + 8.0),
                     (from.point.y + to.point.y) / 2.0,
                 ),
-                _ => label_point(&points),
+                _ => label_point(&points, rel.label().map_or(0.0, label_half_width)),
             };
             let label = rel.label().map(|l| {
                 let text = format!("{}{l}", if rel.marks.change.as_deref() == Some("added") { "+ " } else { "" });

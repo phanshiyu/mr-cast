@@ -80,6 +80,65 @@ fn font_for(face: Face, c: char) -> u8 {
     fonts.iter().copied().find(|&f| font_at(f).charmap().map(c) != 0).unwrap_or(fonts[0])
 }
 
+/// Whether a font of `face`'s chain has a glyph for `c`.
+fn covered(face: Face, c: char) -> bool {
+    chain(face).iter().any(|&f| font_at(f).charmap().map(c) != 0)
+}
+
+/// What draws nothing of its own: format characters, variation selectors, joiners, combining marks and emoji skin
+/// tones. One no font has is dropped rather than drawn as a box (bin/lib/validate-glyphs.mjs skips the same).
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{300}'..='\u{36f}' | '\u{61c}' | '\u{115f}'..='\u{1160}'
+        | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}'
+        | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{20d0}'..='\u{20ff}'
+        | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{fe20}'..='\u{fe2f}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{1f3fb}'..='\u{1f3ff}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// What a box stands for: a character no bundled font has, such as CJK or an emoji, so it never silently vanishes.
+const MISSING: char = '□';
+
+/// `text` as `face` can draw it: a character no font of its chain has becomes a box, a space, or nothing when it
+/// draws nothing of its own. `validate` reports each such character (bin/lib/validate-glyphs.mjs).
+fn drawable(face: Face, text: &str) -> std::borrow::Cow<'_, str> {
+    let missing = |c: char| !c.is_control() && !covered(face, c);
+    if !text.chars().any(missing) {
+        return text.into();
+    }
+    text.chars()
+        .filter_map(|c| match c {
+            c if !missing(c) => Some(c),
+            c if invisible(c) => None,
+            c if c.is_whitespace() => Some(' '),
+            _ => Some(MISSING),
+        })
+        .collect::<String>()
+        .into()
+}
+
+/// The code points `face` can draw through its chain of fonts, as sorted `(first, last)` ranges
+/// (shared/glyph-coverage.mjs, which `validate` reads).
+pub fn coverage(face: Face) -> Vec<(u32, u32)> {
+    let mut points: Vec<u32> = Vec::new();
+    for &f in chain(face) {
+        font_at(f).charmap().enumerate(|c, g| {
+            if g != 0 {
+                points.push(c);
+            }
+        });
+    }
+    points.sort_unstable();
+    points.dedup();
+    let mut ranges: Vec<(u32, u32)> = Vec::new();
+    for p in points {
+        match ranges.last_mut() {
+            Some(last) if last.1 + 1 == p => last.1 = p,
+            _ => ranges.push((p, p)),
+        }
+    }
+    ranges
+}
+
 /// A text style: face, weight, size in px and CSS `letter-spacing` in px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
@@ -244,6 +303,7 @@ pub(crate) fn font_runs(face: Face, text: &str) -> Vec<(u8, usize, usize)> {
 }
 
 fn shape_uncached(text: &str, style: Style) -> ShapedRun {
+    let text = &*drawable(style.face, text);
     let coords = style.coords();
     let mut glyphs = Vec::new();
     let mut x = 0.0f32;
