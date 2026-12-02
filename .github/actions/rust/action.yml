@@ -32,4 +32,9 @@ runs:
       run: |
         version=$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' engine/wasm/Cargo.toml)
         [ -n "$version" ] || { echo "::error::engine/wasm/Cargo.toml pins no wasm-bindgen version"; exit 1; }
+        # A CI job may have restored the pinned version from its cache; compiling it takes over a minute.
+        if [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $version" ]; then
+          echo "wasm-bindgen $version is already installed"
+          exit 0
+        fi
         cargo install wasm-bindgen-cli --version "$version" --locked

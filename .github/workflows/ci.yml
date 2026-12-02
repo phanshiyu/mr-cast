@@ -64,6 +64,9 @@ jobs:
           pnpm exec fallow dupes --format github-summary >> "$GITHUB_STEP_SUMMARY"
           pnpm exec fallow health --report-only --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
+  # The player once per run, handed to the render and package jobs as an artifact. Its renderer (engine/wasm/pkg) is
+  # cached by the hash of everything it is built from, so a run that changes nothing under engine/ reuses it, and
+  # one that does builds it here: this is the check that the wasm still builds.
   build:
     name: Build the player
     runs-on: ubuntu-26.04
@@ -71,15 +74,83 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      - name: Restore the renderer built from these sources
+        id: wasm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/wasm/pkg
+          key: wasm-pkg-v1-${{ hashFiles('rust-toolchain.toml', 'scripts/build-wasm.mjs', 'engine/**', '!engine/target/**', '!engine/wasm/pkg/**', '!engine/bin/**') }}
+      - name: Restore wasm-bindgen
+        if: steps.wasm.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/wasm/Cargo.toml') }}
       - uses: ./.github/actions/rust
+        if: steps.wasm.outputs.cache-hit != 'true'
         with:
           targets: wasm32-unknown-unknown
           wasm-bindgen: 'true'
-      - run: pnpm build
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.wasm.outputs.cache-hit != 'true'
+        with:
+          workspaces: engine -> target
+          key: build-wasm32-unknown-unknown
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-workspace-crates: false
+      - if: steps.wasm.outputs.cache-hit != 'true'
+        run: node scripts/build-wasm.mjs
+      - run: pnpm exec vite build
       - run: test -f dist/index.html && ls dist/assets/*.wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: player
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # The Linux engine (ci profile) once per run, for the render and package jobs. Like the renderer, it is cached by
+  # the hash of everything under engine/ (its sources, data, fonts, Cargo.lock and profiles) and the toolchain, so it
+  # is rebuilt exactly when something it is built from changed. Bump v1 when the build command below changes.
+  engine:
+    name: Build the Linux engine
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the engine built from these sources
+        id: engine
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine-out
+          key: engine-linux-x64-ci-v1-${{ hashFiles('rust-toolchain.toml', 'engine/**', '!engine/target/**', '!engine/wasm/pkg/**', '!engine/bin/**') }}
+      - uses: ./.github/actions/rust
+        if: steps.engine.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          workspaces: engine -> target
+          key: engine-ci-x86_64-unknown-linux-gnu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-workspace-crates: false
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          cargo build --profile ci --locked -p mr-cast-engine --manifest-path engine/Cargo.toml
+          mkdir -p engine-out
+          cp engine/target/ci/mr-cast-engine engine-out/
+      - run: engine-out/mr-cast-engine 2>&1 | grep -q usage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-linux-x64-ci
+          path: engine-out
+          if-no-files-found: error
+          retention-days: 1
 
   rust:
-    name: Engine (fmt, clippy, tests, wasm)
+    name: Engine (fmt, clippy, tests)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-26.04
@@ -93,13 +164,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rust
-        with:
-          targets: wasm32-unknown-unknown
-          wasm-bindgen: 'true'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine -> target
-          key: ${{ github.job }}-wasm32-unknown-unknown-x86_64-unknown-linux-gnu
+          key: ${{ github.job }}-x86_64-unknown-linux-gnu
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-workspace-crates: false
       - run: cargo fmt --check
@@ -121,8 +189,8 @@ jobs:
           9c3a96fcdf79fa27d1b3686dc6a507c37e4f754966928608ee9ddb617ba39192 homographs.json
           LIST
           echo "DIZIONE_DATA=$dir" >> "$GITHUB_ENV"
+      # The wasm build is the build job's, which rebuilds the renderer whenever anything under engine/ changed.
       - run: cargo test --locked
-      - run: node ../scripts/build-wasm.mjs
 
   # The engine on every platform the package ships (the same matrix as publish.yml's engine job), so a platform that
   # stops building fails here, not in a release. Its tests include the MP4 writer and a render through the encoders.
@@ -215,6 +283,7 @@ jobs:
 
   render:
     name: Render, voice and player smoke (Node ${{ matrix.node }})
+    needs: [build, engine]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
@@ -229,24 +298,22 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
-      - uses: ./.github/actions/rust
+      # The engine and player this run built (the engine and build jobs); MR_CAST_ENGINE points at the engine.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          targets: wasm32-unknown-unknown
-          wasm-bindgen: 'true'
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          name: engine-linux-x64-ci
+          path: engine/target/ci
+      # Artifacts lose the executable bit.
+      - run: chmod 755 "$MR_CAST_ENGINE"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          workspaces: engine -> target
-          key: render-x86_64-unknown-linux-gnu
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-workspace-crates: false
-      # The ci profile builds the same engine without LTO, so the smoke test starts sooner; MR_CAST_ENGINE points at it.
-      - run: cargo build --profile ci --locked --manifest-path engine/Cargo.toml
+          name: player
+          path: dist
       - name: Cache the voice model
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/mr-cast/tiny-voca
           key: tiny-voca-e5f9b116
-      - run: pnpm build
       - run: scripts/smoke.sh "$RUNNER_TEMP/smoke"
       - name: Show the smoke logs as annotations
         if: failure()
@@ -269,6 +336,7 @@ jobs:
 
   package:
     name: Pack and install with npm
+    needs: [build, engine]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -276,29 +344,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/rust
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          targets: wasm32-unknown-unknown
-          wasm-bindgen: 'true'
+          name: player
+          path: dist
+      # A pull request packs the ci profile engine the engine job built (no LTO, so it is quicker); a push to main packs
+      # the exact release build publish.yml makes, so a failure that only happens with LTO shows up before a publish.
+      # Either way the engine goes into the package under engine/bin/<platform>-<arch>, as publish.yml does.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name != 'push'
+        with:
+          name: engine-linux-x64-ci
+          path: engine/bin/linux-x64
+      - uses: ./.github/actions/rust
+        if: github.event_name == 'push'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.event_name == 'push'
         with:
           workspaces: engine -> target
-          key: package-x86_64-unknown-linux-gnu
+          key: package-release-x86_64-unknown-linux-gnu
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-workspace-crates: false
-      # As publish.yml does for every platform: the engine goes into the package under engine/bin/<platform>-<arch>.
-      # A pull request packs the ci profile build (no LTO, so it is quicker); a push to main packs the exact release
-      # build publish.yml makes, so a failure that only happens with LTO shows up before a publish.
-      - name: Build the engine into engine/bin
-        env:
-          EVENT: ${{ github.event_name }}
+      - name: Build the release engine into engine/bin
+        if: github.event_name == 'push'
         run: |
-          profile=ci
-          [ "$EVENT" != push ] || profile=release
-          cargo build --profile "$profile" --locked -p mr-cast-engine --manifest-path engine/Cargo.toml
+          cargo build --profile release --locked -p mr-cast-engine --manifest-path engine/Cargo.toml
           mkdir -p engine/bin/linux-x64
-          cp "engine/target/$profile/mr-cast-engine" engine/bin/linux-x64/
-      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+          cp engine/target/release/mr-cast-engine engine/bin/linux-x64/
+      - run: chmod 755 engine/bin/linux-x64/mr-cast-engine
+      # prepack (typecheck and build) is skipped: the typecheck job runs the typecheck and the build job built dist.
+      - run: pnpm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
       - name: The package holds the engine and the player's wasm, and no Rust sources or build output
         run: |
           tar -tzf "$RUNNER_TEMP"/pack/*.tgz > "$RUNNER_TEMP/files.txt"
@@ -334,7 +409,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, typecheck, build, rust, engine-platforms, test, validate, audit, render, package]
+    needs: [changes, typecheck, build, engine, rust, engine-platforms, test, validate, audit, render, package]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
