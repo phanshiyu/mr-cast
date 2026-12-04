@@ -28,7 +28,9 @@ use crate::steps::{FocusSpotlight, current_step, reveal_starts};
 use crate::theme::{ACCENT, ACCENT_GLOW, ADD, BORDER, DEL, MUTED, TEXT, content_box};
 use crate::timing::{FPS, build_frames};
 use camera::{Camera, sequence_camera};
-use layout::{Align, BAR_W, CARD_H, Kind, LOOP_W, Layout, Message, PlacedMessage, layout_sequence, sequence_scale};
+use layout::{
+    Align, BAR_W, CARD_H, Kind, LOOP_W, Layout, Message, PlacedLabel, PlacedMessage, layout_sequence, sequence_scale,
+};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
@@ -87,7 +89,14 @@ fn sequence_boxes(layout: &Layout, participants: &[Node]) -> LayoutBoxes {
         let own = m.message.from == m.message.to;
         let xs = m.points.iter().map(|p| p.0);
         let x0 = xs.clone().fold(f64::INFINITY, f64::min) - if own { 10.0 } else { 0.0 };
-        let x1 = xs.fold(f64::NEG_INFINITY, f64::max) + if own { LOOP_W } else { 0.0 };
+        let mut x1 = xs.fold(f64::NEG_INFINITY, f64::max) + if own { LOOP_W } else { 0.0 };
+        let mut x0 = x0;
+        if own {
+            // A self-call's label sits beside its loop, so the box takes it in and a mark keeps off neither.
+            let (lx, lw) = label_span(&m.label);
+            x0 = x0.min(lx);
+            x1 = x1.max(lx + lw);
+        }
         out.add(format!("m:{i}"), Bx::new(x0, m.top, (x1 - x0).max(40.0), m.bottom - m.top));
     }
     out.obstacles = Some(out.boxes.iter().map(|(_, b)| *b).collect());
@@ -294,13 +303,30 @@ fn draw_arrow(dl: &mut DisplayList, m: &PlacedMessage, draw: f64, current: bool)
     }
 }
 
+/// A label chip's size as drawn.
+fn chip_size(label: &PlacedLabel) -> (f64, f64) {
+    let fit = &label.text;
+    ((fit.width + 24.0).min(label.max_width), fit.lines.len() as f64 * fit.size * 1.35 + 2.0 * 2.0 + 2.0)
+}
+
+/// Where a label chip starts across and how wide it is.
+fn label_span(label: &PlacedLabel) -> (f64, f64) {
+    let (w, _) = chip_size(label);
+    let left = match label.align {
+        Align::Center => label.x - w / 2.0,
+        Align::Right => label.x - w,
+        Align::Left => label.x,
+    };
+    (left, w)
+}
+
 fn draw_label(dl: &mut DisplayList, m: &PlacedMessage, appear: f64, current: bool) {
     let label = &m.label;
     let mark = message_mark(&m.message);
     let removed = m.message.marks.change.as_deref() == Some("removed");
     let fit = &label.text;
-    let w = (fit.width + 24.0).min(label.max_width) as f32;
-    let h = (fit.lines.len() as f64 * fit.size * 1.35 + 2.0 * 2.0 + 2.0) as f32;
+    let (w, h) = chip_size(label);
+    let (w, h) = (w as f32, h as f32);
     let (ox, oy) = match label.align {
         Align::Center => (-w / 2.0, -h),
         Align::Right => (-w, -h / 2.0),

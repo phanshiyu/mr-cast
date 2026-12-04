@@ -24,8 +24,8 @@ const VALUE_MAX = 320;
 const SCALE_MIN = 0.72;
 /** A small program draws up to this much larger, so it fills the frame. */
 const SCALE_MAX = 1.3;
-/** Gap between the ends of arrows that share an object. */
-const END_GAP = 10;
+/** Gap between the ends of arrows that share an object: wider than an arrowhead, so two heads never overlap. */
+const END_GAP = 16;
 /** How far below the lowest card the first lane runs, and the room under the last one. */
 const LANE_GAP = 34;
 const LANE_ROOM = 16;

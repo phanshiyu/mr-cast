@@ -283,6 +283,12 @@ pub fn one_key(model: &dyn StateModel, r: &Value, prefixes: &[&str]) -> Option<S
     (keys.len() == 1 && prefixes.iter().any(|p| keys[0].starts_with(p))).then(|| keys[0].clone())
 }
 
+/// Every key `r` names, such as each item of an "a-b" range, when all are of a kind in `prefixes` (`someKeys`).
+fn some_keys(model: &dyn StateModel, r: &Value, prefixes: &[&str]) -> Option<Vec<String>> {
+    let keys = resolve_ref(model, r)?;
+    (!keys.is_empty() && keys.iter().all(|k| prefixes.iter().any(|p| k.starts_with(p)))).then_some(keys)
+}
+
 fn apply_tints(model: &dyn StateModel, scene: &Value, record: Option<&Value>, next: &mut SceneState) {
     let Some(prefixes) = model.tint_prefixes() else { return };
     for (r, tint) in tint_entries(record) {
@@ -352,11 +358,12 @@ pub fn walk_states(model: &dyn StateModel, scene: &Value) -> Vec<SceneState> {
                     if model.ambiguous(scene, r) {
                         continue;
                     }
-                    let Some(key) = one_key(model, r, prefixes) else { continue };
-                    if field == "show" {
-                        next.hidden.remove(&key);
-                    } else {
-                        next.hidden.insert(key);
+                    for key in some_keys(model, r, prefixes).unwrap_or_default() {
+                        if field == "show" {
+                            next.hidden.remove(&key);
+                        } else {
+                            next.hidden.insert(key);
+                        }
                     }
                 }
             }

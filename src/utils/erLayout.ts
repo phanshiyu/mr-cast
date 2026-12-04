@@ -14,6 +14,11 @@ const STUB = 40;
 const CLEARANCE = 10;
 const LABEL_HALF_H = 18;
 const FAN = 12;
+/** Room between two relations that share the channel between two columns, and the most the lanes may spread over. */
+const CHANNEL_LANE = 24;
+const CHANNEL_ROOM = 140;
+/** Least room between a relation's label and the card its line leaves. */
+const LABEL_CLEAR = 8;
 /** Cards shift vertically at most this far to line up a PK row with its FK row. */
 const MAX_ALIGN_SHIFT = 3 * ROW_H;
 /** Above this many entities the slot search gets slow, so cards keep input order. */
@@ -352,12 +357,13 @@ function dedupe(pts: readonly Pt[]): Pt[] {
     if (last && Math.abs(last.x - p.x) < 0.5 && Math.abs(last.y - p.y) < 0.5) continue;
     out.push(p);
   }
-  // Drop the middle of collinear runs so corners only appear at real bends.
+  // Drop the middle of collinear runs so corners only appear at real bends; a jog under half a pixel is no bend.
+  const near = (u: number, v: number) => Math.abs(u - v) < 0.5;
   return out.filter((p, i) => {
     const a = out[i - 1];
     const b = out[i + 1];
     if (!a || !b) return true;
-    return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y));
+    return !((near(a.x, p.x) && near(p.x, b.x)) || (near(a.y, p.y) && near(p.y, b.y)));
   });
 }
 
@@ -441,8 +447,85 @@ function pointAlong(pts: readonly Pt[], t: number): Pt {
   return pts[pts.length - 1]!;
 }
 
-/** Midpoint of the longest segment, so labels sit on a straight run rather than a corner. */
-function labelPoint(pts: readonly Pt[]): Pt {
+/** A relation's run up or down a channel between columns, and the heights at which it leaves sideways. */
+interface ChannelRun {
+  path: number;
+  seg: number;
+  span: [number, number];
+  stubs: { y: number; right: boolean }[];
+}
+
+/**
+ * How many crossings an order of runs makes, left to right: a run's stub to the right crosses every run right of it
+ * whose span holds that height, and the same leftwards.
+ */
+function channelCrossings(runs: readonly ChannelRun[]): number {
+  const within = (y: number, r: ChannelRun) => y > r.span[0] + 0.5 && y < r.span[1] - 0.5;
+  let n = 0;
+  runs.forEach((a, i) => {
+    for (const b of runs.slice(i + 1)) {
+      n += a.stubs.filter((t) => t.right && within(t.y, b)).length;
+      n += b.stubs.filter((t) => !t.right && within(t.y, a)).length;
+    }
+  });
+  return n;
+}
+
+/** Every order of `0..n`, in lexicographic order. */
+function permutations(n: number): number[][] {
+  if (n === 0) return [[]];
+  return Array.from({ length: n }, (_, first) =>
+    permutations(n - 1).map((rest) => [first, ...rest.map((k) => (k >= first ? k + 1 : k))]),
+  ).flat();
+}
+
+/**
+ * Relations that run up or down the same channel between two columns side by side in it, each in its own lane, in
+ * the order that crosses least.
+ */
+function spreadChannels(paths: Pt[][], channels: readonly number[]): void {
+  for (const x of channels) {
+    const near = (v: number) => Math.abs(v - x) < 0.5;
+    const runs: ChannelRun[] = paths.flatMap((pts, path) =>
+      pts.slice(0, -1).flatMap((a, seg): ChannelRun[] => {
+        const b = pts[seg + 1]!;
+        if (!near(a.x) || !near(b.x) || Math.abs(a.y - b.y) < 0.5) return [];
+        const stubs: ChannelRun['stubs'] = [];
+        if (seg > 0) stubs.push({ y: a.y, right: pts[seg - 1]!.x > x });
+        const c = pts[seg + 2];
+        if (c) stubs.push({ y: b.y, right: c.x > x });
+        return [{ path, seg, span: [Math.min(a.y, b.y), Math.max(a.y, b.y)], stubs }];
+      }),
+    );
+    const n = runs.length;
+    if (n < 2) continue;
+    let order = Array.from({ length: n }, (_, k) => k);
+    if (n <= 5) {
+      let best = Infinity;
+      for (const o of permutations(n)) {
+        const crossings = channelCrossings(o.map((k) => runs[k]!));
+        if (crossings < best) {
+          best = crossings;
+          order = o;
+        }
+      }
+    }
+    const lane = Math.min(CHANNEL_LANE, CHANNEL_ROOM / n);
+    order.forEach((r, k) => {
+      const dx = (k - (n - 1) / 2) * lane;
+      const run = runs[r]!;
+      const pts = paths[run.path]!;
+      pts[run.seg] = { ...pts[run.seg]!, x: pts[run.seg]!.x + dx };
+      pts[run.seg + 1] = { ...pts[run.seg + 1]!, x: pts[run.seg + 1]!.x + dx };
+    });
+  }
+}
+
+/**
+ * Midpoint of the longest segment, so labels sit on a straight run rather than a corner, and clear of the cards;
+ * `half` is the label's half width.
+ */
+function labelPoint(pts: readonly Pt[], half: number): Pt {
   let best = 1;
   let bestLen = -1;
   for (let i = 1; i < pts.length; i++) {
@@ -452,9 +535,18 @@ function labelPoint(pts: readonly Pt[]): Pt {
       best = i;
     }
   }
-  return pts.length > 1
-    ? { x: (pts[best]!.x + pts[best - 1]!.x) / 2, y: (pts[best]!.y + pts[best - 1]!.y) / 2 }
-    : pointAlong(pts, 0.5);
+  if (pts.length < 2) return pointAlong(pts, 0.5);
+  const a = pts[best - 1]!;
+  const b = pts[best]!;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  // On a level run that leaves a card, the label slides away from that card until it clears it, up to the run's far
+  // end; a run between two cards keeps its middle.
+  const first = best === 1;
+  const last = best === pts.length - 1;
+  if (first === last || Math.abs(a.y - b.y) >= 0.5) return mid;
+  const [card, other] = first ? [a, b] : [b, a];
+  const len = Math.abs(other.x - card.x);
+  return { x: card.x + Math.sign(other.x - card.x) * Math.min(len, Math.max(len / 2, half + LABEL_CLEAR)), y: mid.y };
 }
 
 export function layoutEr(entities: readonly ErEntity[], relations: readonly ErRelation[]): ErLayout {
@@ -529,17 +621,25 @@ export function layoutEr(entities: readonly ErEntity[], relations: readonly ErRe
   });
   const anchored = anchorEnds(specs.flat());
 
+  const paths = valid.map((_, i) =>
+    route(anchored[2 * i]!, anchored[2 * i + 1]!, specs[i]![0].card, specs[i]![1].card, placed, grid),
+  );
+  const cols = Math.max(1, ...placed.map((p) => p.col + 1));
+  spreadChannels(
+    paths,
+    Array.from({ length: cols + 1 }, (_, k) => grid.colLeft(k - 1) + cardW + COL_GAP / 2),
+  );
   const routed = valid.map<RoutedRelation>((relation, i) => {
     const from = anchored[2 * i]!;
     const to = anchored[2 * i + 1]!;
-    const points = route(from, to, specs[i]![0].card, specs[i]![1].card, placed, grid);
+    const points = paths[i]!;
     const mid =
       relation.from === relation.to && relation.label
         ? {
             x: points[1]!.x + normal[from.side].x * (labelHalfWidth(relation.label) + 8),
             y: (from.point.y + to.point.y) / 2,
           }
-        : labelPoint(points);
+        : labelPoint(points, relation.label ? labelHalfWidth(relation.label) : 0);
     const label = relation.label
       ? fitText(
           `${relation.change === 'added' ? '+ ' : ''}${relation.label}`,

@@ -14,6 +14,9 @@ pub struct Props {
     pub hunks: HashMap<String, Hunk>,
     #[serde(default = "yes")]
     pub show_captions: bool,
+    /// A pre-read (`--audience preread`), where a diagram that cites hunks in `from` names their files.
+    #[serde(default)]
+    pub preread: bool,
     #[serde(default)]
     pub voiceover: Option<Voiceover>,
     #[serde(default)]

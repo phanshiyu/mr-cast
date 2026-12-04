@@ -101,7 +101,8 @@ test("the guide labels each decision as the author's, the code's or the writer's
   };
   assert.deepEqual(guidePanel(sb, hunks).decisions, [
     { kind: 'stated', lead: 'The author says (commit 7376000)', text: 'Keys expire.' },
-    { kind: 'code', lead: 'The code shows (h1, src/limiter.js:12)', text: 'Count per server.' },
+    // A cited hunk id reads as the lines it covers, which a reviewer can open; a file:line stays as written.
+    { kind: 'code', lead: 'The code shows (src/limiter.js:10-18, src/limiter.js:12)', text: 'Count per server.' },
     { kind: 'mine', lead: "Another way, not the author's", text: 'A shared store.' },
   ]);
   assert.deepEqual(guidePanel({ title: 'T', scenes, brief }, hunks).decisions, []);

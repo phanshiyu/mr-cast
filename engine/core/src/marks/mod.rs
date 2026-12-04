@@ -30,6 +30,9 @@ const STROKE_PX_PER_FRAME: f64 = 60.0;
 const ARROW_PX_PER_FRAME: f64 = 40.0;
 const FRAMES_PER_CHAR: f64 = 2.2;
 const ITEM_GAP: f64 = 4.0;
+/// Frames before a step's end by which its queued ink is done, and the fastest it is drawn to get there.
+const INK_TAIL: f64 = 6.0;
+const MIN_SQUEEZE: f64 = 0.25;
 
 /// The box of a key the scene does not list, such as a code line ("ln:<hunk line>") or text on one.
 pub type BoxOf = Arc<dyn Fn(&str) -> Option<Bx> + Send + Sync>;
@@ -842,6 +845,8 @@ fn plan_ink(
     let items = ink_board(scene, refs);
     let mut placed: Vec<PlacedInk> = Vec::new();
     let mut cursors: HashMap<usize, f64> = HashMap::new();
+    // Each step's queued items, those with no `when`, by their place in `placed`.
+    let mut queued: Vec<(usize, Vec<usize>)> = Vec::new();
     for it in items {
         let (Some(segment), Some(Some(t))) = (segments.get(it.step + 1), all.get(it.step)) else { continue };
         let step_start = segment.from;
@@ -1009,8 +1014,15 @@ fn plan_ink(
             || steps[it.step].get("flag").is_some_and(|v| !v.is_null() && v != "");
         let cursor =
             cursors.get(&it.step).copied().unwrap_or(if pen_first { segment.voice_from } else { segment.mark_from });
-        let start = item.get("when").and_then(Value::as_str).and_then(|w| cue_frame(segment, w)).unwrap_or(cursor);
+        let cued = item.get("when").and_then(Value::as_str).and_then(|w| cue_frame(segment, w));
+        let start = cued.unwrap_or(cursor);
         cursors.insert(it.step, cursor.max(start + 8f64.max(stroke_frames + text_frames) + ITEM_GAP));
+        if cued.is_none() {
+            match queued.iter_mut().find(|q| q.0 == it.step) {
+                Some(q) => q.1.push(placed.len()),
+                None => queued.push((it.step, vec![placed.len()])),
+            }
+        }
         let clear = it.until.and_then(|u| segments.get(u + 1)).map_or(f64::INFINITY, |s| s.from);
         let text = block.zip(bx).map(|(b, bx)| InkText { lines: b.0, bx, size });
         let bounds = sketch.as_ref().map(|s| s.bounds).or(bx).unwrap_or(Bx::new(0.0, 0.0, 0.0, 0.0));
@@ -1026,6 +1038,24 @@ fn plan_ink(
             clear,
             bounds,
         });
+    }
+    // Ink queued past its step's end draws faster, so it is done before the step moves on.
+    for (step, list) in &queued {
+        let Some(segment) = segments.get(step + 1) else { continue };
+        let end = segment.from + segment.duration - INK_TAIL;
+        let s0 = list.iter().map(|&i| placed[i].start).fold(f64::INFINITY, f64::min);
+        let last =
+            list.iter().map(|&i| placed[i].start + placed[i].stroke_frames + placed[i].text_frames).fold(s0, f64::max);
+        if last <= end || end <= s0 {
+            continue;
+        }
+        let f = ((end - s0) / (last - s0)).max(MIN_SQUEEZE);
+        for &i in list {
+            let p = &mut placed[i];
+            p.start = s0 + (p.start - s0) * f;
+            p.stroke_frames *= f;
+            p.text_frames *= f;
+        }
     }
     placed
 }

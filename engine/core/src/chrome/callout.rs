@@ -1,11 +1,12 @@
 //! The header's callout box and change legend, and the content box of a scene that may have a callout
 //! (src/components/HeaderCallout.tsx, ChangeLegend.tsx, src/fit/callout.ts, src/fit/shell.ts `headerBox`).
 
-use super::fittext::{Align, LineHeight, TextOpts, draw_fit, fit_height};
+use super::fittext::{Align, LineHeight, TextOpts, draw_fit, drawn_width, fit_height};
 use super::shell::shell_fits;
 use crate::chrome::marks::{change_tone, change_word};
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow};
+use crate::look;
 use crate::states::StateFrame;
 use crate::text::{Face, Style, baseline_in, line_metrics, width};
 use crate::textfit::{Fit, Slot, fit_text};
@@ -72,7 +73,15 @@ impl HeaderCallout {
         if fits.is_empty() {
             return None;
         }
-        let width = fits.iter().map(|f| f.1.width).fold(0.0, f64::max) + 2.0 * PAD_X;
+        // On the board the text is written in the hand face, whose arrows and symbols can run wider than the sans the
+        // fit measured, so the box takes the wider of the two.
+        let drawn = |f: &Fit| {
+            if !look::board() {
+                return f.width;
+            }
+            f.lines.iter().map(|l| f64::from(drawn_width(f, l, None))).fold(f.width, f64::max)
+        };
+        let width = fits.iter().map(|f| drawn(&f.1)).fold(0.0, f64::max) + 2.0 * PAD_X;
         let height = fits.iter().map(|f| f.1.height).fold(0.0, f64::max) + 2.0 * PAD_Y;
         Some(HeaderCallout { fits, width: width as f32, height: height as f32 })
     }

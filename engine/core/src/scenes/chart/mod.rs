@@ -161,8 +161,12 @@ pub fn tone_color(name: &str) -> Color {
     theme::tone(name).0
 }
 
-/// Distinct colours for the slices of a pie or the rows of a one-series horizontal chart (`sliceColor`).
+/// Distinct colours for the slices of a pie or the rows of a one-series horizontal chart (`sliceColor`), in the
+/// board's own shades on the board, whose swap would draw the palette's in two colours.
 pub fn slice_color(index: usize) -> Color {
+    if crate::look::board() {
+        return crate::look::SLICES[index % 8];
+    }
     [
         theme::ACCENT,
         theme::ADD,

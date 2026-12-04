@@ -37,7 +37,8 @@ const VALUE_PAD: f64 = 14.0;
 const REF_W: f64 = 58.0;
 const VALUE_MAX: f64 = 320.0;
 const SCALE_MAX: f64 = 1.3;
-const END_GAP: f64 = 10.0;
+/// Gap between the ends of arrows that share an object: wider than an arrowhead, so two heads never overlap.
+const END_GAP: f64 = 16.0;
 const LANE_GAP: f64 = 34.0;
 const LANE_ROOM: f64 = 16.0;
 const ROUTE_STEP: f64 = 12.0;

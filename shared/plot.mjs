@@ -611,7 +611,9 @@ function labelSpots(geo, w, h, side) {
       left: { x: x - POINT_R - gap - w, y: y - h / 2 },
       below: { x: x - w / 2, y: y + POINT_R + gap },
     };
-    return (side ? [side] : ['above', 'right', 'left', 'below']).map((s) => spots[s]);
+    // A side the author gives comes first; when it is blocked the label tries the others.
+    const sides = ['above', 'right', 'left', 'below'];
+    return (side ? [side, ...sides.filter((s) => s !== side)] : sides).map((s) => spots[s] ?? { x: NaN, y: NaN });
   }
   if (geo.arrow) {
     const [[x0, y0], [x1, y1]] = geo.arrow;
@@ -640,10 +642,35 @@ function labelSpots(geo, w, h, side) {
   return [];
 }
 
+/** Whether the segment from `a` to `b` crosses the rect (Liang-Barsky). */
+function crosses(r, a, b) {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  let [t0, t1] = [0, 1];
+  for (const [p, q] of [
+    [-dx, a[0] - r.x],
+    [dx, r.x + r.width - a[0]],
+    [-dy, a[1] - r.y],
+    [dy, r.y + r.height - a[1]],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+/** How far a point's label keeps from the lines drawn near it: half a line's stroke and a little air. */
+const LINE_CLEARANCE = 4;
+
 /**
  * Each shown part's label at a set of parameter values, placed on the first spot that stays on the stage and clear
- * of the labels before it and the axis text; `clash` names a label it could not keep clear of, `off` one that runs
- * past the stage.
+ * of the labels before it and the axis text, and for a point also of the drawn lines and the points' guides;
+ * `clash` names a label it could not keep clear of, `off` one that runs past the stage.
  */
 export function plotLabels(scene, axes, geometry, scope, shown = () => true) {
   const placed = [];
@@ -657,6 +684,18 @@ export function plotLabels(scene, axes, geometry, scope, shown = () => true) {
   const parts = [...geometry.values()]
     .filter((g) => g.visible && typeof g.part.item.label === 'string' && g.part.item.label && shown(g.part.id))
     .sort((a, b) => order.indexOf(a.part.kind) - order.indexOf(b.part.kind));
+  const visible = [...geometry.values()].filter((g) => g.visible);
+  const lines = visible.flatMap((g) => (g.runs ?? []).flatMap((r) => r.slice(1).map((p, i) => [r[i], p])));
+  for (const g of visible) {
+    if (!g.dot || g.part.kind !== 'points' || !g.part.item.guides) continue;
+    lines.push([g.dot, [g.dot[0], axes.xAxisY]]);
+    if (axes.yAxisX !== null) lines.push([g.dot, [axes.yAxisX, g.dot[1]]]);
+  }
+  const c = LINE_CLEARANCE;
+  const onLine = (b) => {
+    const r = { x: b.x - c, y: b.y - c, width: b.width + 2 * c, height: b.height + 2 * c };
+    return lines.some(([a, z]) => crosses(r, a, z));
+  };
   for (const geo of parts) {
     const text = labelText(geo.part.item.label, scope);
     const [w, h] = [measure(text, LABEL_FONT), lineHeight(LABEL_FONT)];
@@ -668,7 +707,8 @@ export function plotLabels(scene, axes, geometry, scope, shown = () => true) {
       !(
         geo.part.kind !== 'points' &&
         [...geometry.values()].some((g) => g !== geo && g.dot && g.visible && overlaps(g.box, b))
-      );
+      ) &&
+      !(geo.part.kind === 'points' && onLine(b));
     const box = spots.find(clear) ?? spots.find((b) => inside(b, stage)) ?? spots[0];
     if (!box) continue;
     const clash = clear(box)

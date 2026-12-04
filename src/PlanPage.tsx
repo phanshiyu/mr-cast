@@ -63,7 +63,8 @@ type Save =
   | { status: 'idle' }
   | { status: 'saving' }
   | { status: 'saved' }
-  | { status: 'failed'; body: ChoiceBody }
+  /** `reason` is the server's error, or null when the server could not be reached. */
+  | { status: 'failed'; body: ChoiceBody; reason: string | null }
   | { status: 'stale' };
 interface ChoiceBody {
   topic: string;
@@ -107,6 +108,9 @@ export const PlanPage: React.FC<{
   const [flash, setFlash] = useState<Set<string>>(new Set());
   const previous = useRef<Plan | null>(null);
   const rows = useRef<(HTMLLIElement | null)[]>([]);
+  // The flash's timer outlives the reload a save causes, so a pick made while it shows does not keep it on.
+  const flashTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   useEffect(() => {
     const edited = editedTopics(previous.current, plan);
@@ -115,8 +119,8 @@ export const PlanPage: React.FC<{
     setRow((r) => Math.min(r, plan.topics.length - 1));
     if (!edited.size) return;
     setFlash(edited);
-    const timer = setTimeout(() => setFlash(new Set()), 2400);
-    return () => clearTimeout(timer);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlash(new Set()), 2400);
   }, [plan]);
 
   const send = useCallback(
@@ -132,10 +136,15 @@ export const PlanPage: React.FC<{
         if (res.ok) return setSave({ status: 'saved' });
         setLocal(previous.current ?? plan);
         // The token is new each time mr-cast serves, so a 403 means this tab outlived the server that opened it.
-        setSave(res.status === 403 ? { status: 'stale' } : { status: 'failed', body });
+        if (res.status === 403) return setSave({ status: 'stale' });
+        const reason = await res
+          .json()
+          .then((j: { error?: unknown }) => (typeof j.error === 'string' ? j.error : null))
+          .catch(() => null);
+        setSave({ status: 'failed', body, reason: reason ?? `HTTP ${res.status}` });
       } catch {
         setLocal(previous.current ?? plan);
-        setSave({ status: 'failed', body });
+        setSave({ status: 'failed', body, reason: null });
       }
     },
     [token, plan],
@@ -170,6 +179,9 @@ export const PlanPage: React.FC<{
         return;
       const topic = local.topics[row];
       if (!topic) return;
+      // Inside a radio group ← and → move between its radios; ↑ and ↓ still move between topics.
+      const inGroup = e.target instanceof Element && e.target.closest('[role="radiogroup"]');
+      if (inGroup && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
       const pick = pickOf(topic);
       const move = (to: number) => {
         const next = Math.max(0, Math.min(local.topics.length - 1, to));
@@ -195,14 +207,13 @@ export const PlanPage: React.FC<{
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-300/80">Plan</div>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-100">{title}</h1>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-100 [overflow-wrap:anywhere]">{title}</h1>
           <p className="mt-1 text-sm text-slate-400">
             Pick how much time each topic gets, and how it is shown.
             {preread ? ' No code on screen: you read the code after the video.' : ''}
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400">
-          <SaveNote save={save} />
           {branch ? (
             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono">{branch}</span>
           ) : null}
@@ -215,12 +226,20 @@ export const PlanPage: React.FC<{
         </div>
       </header>
 
+      {/* The save's state stays on screen however far down the pick was made, and is announced. */}
+      <SaveNote save={save} />
       {save.status === 'failed' ? (
         <div
           role="alert"
-          className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-100"
+          className="sticky top-2 z-20 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 bg-[#2a1018] px-4 py-2.5 text-sm text-rose-100 [overflow-wrap:anywhere]"
         >
-          Could not save. Is <code className="font-mono text-rose-50">mr-cast plan</code> still running?
+          {save.reason ? (
+            <span>Could not save: {save.reason}</span>
+          ) : (
+            <span>
+              Could not save. Is <code className="font-mono text-rose-50">mr-cast plan</code> still running?
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void send(save.body)}
@@ -233,7 +252,7 @@ export const PlanPage: React.FC<{
       {save.status === 'stale' ? (
         <div
           role="alert"
-          className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-100"
+          className="sticky top-2 z-20 mt-4 rounded-xl border border-rose-500/30 bg-[#2a1018] px-4 py-2.5 text-sm text-rose-100"
         >
           This tab is from an earlier session. Reopen the link mr-cast printed.
         </div>
@@ -253,7 +272,7 @@ export const PlanPage: React.FC<{
               rows.current[i] = el;
             }}
             topic={topic}
-            built={built?.[topic.id]}
+            built={built ? (built[topic.id] ?? 'missing') : undefined}
             current={i === row}
             flash={flash.has(topic.id)}
             editable={Boolean(token)}
@@ -275,40 +294,58 @@ export const PlanPage: React.FC<{
         />
       )}
 
-      <p className="mt-6 hidden text-xs text-slate-500 sm:block">
+      <p className="mt-6 hidden text-xs text-slate-400 sm:block">
         <Kbd>↑</Kbd> <Kbd>↓</Kbd> topic · <Kbd>1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd> skip, brief, deep · <Kbd>←</Kbd>{' '}
         <Kbd>→</Kbd> how it is shown
       </p>
 
-      <HandBack
-        hasVideo={hasVideo}
-        changed={Boolean(built) && local.topics.some((t) => built?.[t.id] && !samePick(built[t.id], pickOf(t)))}
-      />
+      <HandBack hasVideo={hasVideo} changed={Boolean(built) && builtDiffers(built ?? {}, local)} />
     </div>
   );
 };
 
+/**
+ * Whether the video differs from the picks: a topic picked differently, a topic the video lacks that is not skipped,
+ * or a topic in the video that the plan no longer has.
+ */
+function builtDiffers(built: BuiltPicks, plan: Plan): boolean {
+  const ids = new Set(plan.topics.map((t) => t.id));
+  if (Object.keys(built).some((id) => !ids.has(id))) return true;
+  return plan.topics.some((t) => {
+    const was = built[t.id];
+    const pick = pickOf(t);
+    return was ? !samePick(was, pick) : pick.depth !== 'skip';
+  });
+}
+
 const FixedRow: React.FC<{ text: string }> = ({ text }) => (
-  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/10 px-4 py-2.5 text-sm text-slate-500">
+  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/10 px-4 py-2.5 text-sm text-slate-400">
     <span>{text}</span>
     <span className="shrink-0 text-xs">Always included</span>
   </div>
 );
 
-const SaveNote: React.FC<{ save: Save }> = ({ save }) => {
-  if (save.status === 'saving') return <span>Saving…</span>;
-  if (save.status === 'saved')
-    return (
-      <span className="flex items-center gap-1 text-emerald-300">
+const SaveNote: React.FC<{ save: Save }> = ({ save }) => (
+  <div
+    role="status"
+    aria-live="polite"
+    className="pointer-events-none fixed right-4 bottom-20 z-20 text-xs sm:bottom-24"
+  >
+    {/* The live region is always there, empty when idle, so a screen reader announces the text that appears in it. */}
+    {save.status === 'saving' ? (
+      <span className="rounded-full border border-white/10 bg-[#0b0d14] px-3 py-1 text-slate-300">Saving…</span>
+    ) : save.status === 'saved' ? (
+      <span className="flex items-center gap-1 rounded-full border border-emerald-400/30 bg-[#0b0d14] px-3 py-1 text-emerald-300">
         <Check size={13} /> Saved
       </span>
-    );
-  return null;
-};
+    ) : null}
+  </div>
+);
 
 interface TopicRowProps {
   topic: PlanTopic;
-  built: TopicPick | undefined;
+  /** The pick the video was built from; 'missing' when the video has no such topic, undefined with no video. */
+  built: TopicPick | 'missing' | undefined;
   current: boolean;
   flash: boolean;
   editable: boolean;
@@ -337,39 +374,68 @@ const TopicRow: React.FC<TopicRowProps> = ({
   const pick = pickOf(topic);
   const suggested = suggestionOf(topic);
   const changed = !samePick(pick, suggested);
-  const notInVideo = built && !samePick(built, pick);
+  const notInVideo = built === 'missing' ? pick.depth !== 'skip' : built !== undefined && !samePick(built, pick);
   const skipped = pick.depth === 'skip';
+  const own = useRef<HTMLLIElement | null>(null);
+  const focusedInside = useRef(false);
+  // A control that had focus can unmount (Back to suggested, or the views when the topic is skipped): focus goes to
+  // the row's checked depth then, not to the top of the page.
+  useEffect(() => {
+    if (focusedInside.current && (document.activeElement === document.body || !document.activeElement))
+      own.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+  });
+  const groupName = topic.title;
   return (
     <li
-      ref={ref}
+      ref={(el) => {
+        own.current = el;
+        if (typeof ref === 'function') ref(el);
+      }}
       onMouseDown={onFocusRow}
-      className={`relative rounded-2xl border px-4 py-4 transition sm:px-5 ${current ? 'border-indigo-400/40 bg-white/[0.05]' : 'border-white/10 bg-white/[0.025]'} ${flash ? 'ring-2 ring-amber-300/60' : ''}`}
+      onFocus={() => {
+        focusedInside.current = true;
+        onFocusRow();
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusedInside.current = false;
+      }}
+      className={`relative scroll-mb-28 rounded-2xl border px-4 py-4 transition sm:px-5 ${current ? 'border-indigo-400 bg-white/[0.05]' : 'border-white/10 bg-white/[0.025]'} ${flash ? 'ring-2 ring-amber-300/60' : ''}`}
     >
       {changed ? (
         <span aria-hidden className="absolute bottom-3 left-0 top-3 w-[3px] rounded-full bg-indigo-400" />
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className={`min-w-0 flex-1 basis-64 ${skipped ? 'opacity-45' : ''}`}>
-          <h2 className="text-base font-semibold text-slate-100">{topic.title}</h2>
-          <p className="mt-0.5 text-sm text-slate-300">{topic.summary}</p>
+        <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+          {/* A skipped topic is dimmed, but its small grey file list is not, or it would fall under contrast. */}
+          <h2 className={`text-base font-semibold text-slate-100 ${skipped ? 'opacity-70' : ''}`}>{topic.title}</h2>
+          <p className={`mt-0.5 text-sm text-slate-300 ${skipped ? 'opacity-70' : ''}`}>{topic.summary}</p>
           {topic.files.length ? (
-            <p className="mt-1 font-mono text-xs text-slate-500">{formatFiles(topic.files)}</p>
+            <p className="mt-1 font-mono text-xs text-slate-400" title={topic.files.join('\n')}>
+              {formatFiles(topic.files)}
+            </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
           <DepthControl
             value={pick.depth}
             suggested={suggested.depth}
             disabled={!editable}
             hints={hints}
+            name={groupName}
             onChange={(depth) => onChoose({ depth })}
           />
-          {showHint ? <p className="max-w-64 text-right text-xs text-slate-400">{hints[pick.depth]}</p> : null}
+          {showHint ? <p className="max-w-64 text-xs text-slate-400 sm:text-right">{hints[pick.depth]}</p> : null}
         </div>
       </div>
 
       {skipped ? null : (
-        <ViewPicker topic={topic} value={pick.view} disabled={!editable} onChange={(view) => onChoose({ view })} />
+        <ViewPicker
+          topic={topic}
+          value={pick.view}
+          disabled={!editable}
+          name={groupName}
+          onChange={(view) => onChoose({ view })}
+        />
       )}
 
       {topic.why || changed || notInVideo ? (
@@ -377,7 +443,7 @@ const TopicRow: React.FC<TopicRowProps> = ({
           {topic.why ? (
             <details className="text-slate-400">
               <summary className="cursor-pointer select-none hover:text-slate-200">Why this?</summary>
-              <p className="mt-1 max-w-xl text-slate-300">{topic.why}</p>
+              <p className="mt-1 max-w-xl text-slate-300 [overflow-wrap:anywhere]">{topic.why}</p>
             </details>
           ) : null}
           {changed && editable ? (
@@ -400,10 +466,38 @@ const TopicRow: React.FC<TopicRowProps> = ({
   );
 };
 
-/** "limiter.ts, orders.ts +2": the first two file names, and how many more. */
+/**
+ * "limiter.ts, orders.ts +2": the first two file names, and how many more. A name that two files share keeps its
+ * folder ("api/index.ts"), so they can be told apart; the full paths are in the tooltip.
+ */
 function formatFiles(files: readonly string[]): string {
-  const names = files.slice(0, 2).map((f) => f.split('/').at(-1));
+  const base = (f: string) => f.split('/').at(-1) ?? f;
+  const counts = new Map<string, number>();
+  for (const f of files) counts.set(base(f), (counts.get(base(f)) ?? 0) + 1);
+  const names = files
+    .slice(0, 2)
+    .map((f) => ((counts.get(base(f)) ?? 0) > 1 ? f.split('/').slice(-2).join('/') : base(f)));
   return `${names.join(', ')}${files.length > 2 ? ` +${files.length - 2}` : ''}`;
+}
+
+/**
+ * The radio group's ← and →: the next or previous radio is picked and focused, stopping at the ends, so a pick never
+ * wraps round to Skip. ↑ and ↓ are left to the page, which moves between topics. Each radio but the checked one is
+ * out of the tab order, so Tab moves past the group in one step.
+ */
+function radioKeys<T>(options: readonly T[], value: T, onChange: (v: T) => void) {
+  return (e: React.KeyboardEvent<HTMLElement>) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = options.indexOf(value);
+    const next = Math.max(0, Math.min(options.length - 1, i + step));
+    const option = options[next];
+    if (option === undefined || next === i) return;
+    onChange(option);
+    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios[next]?.focus();
+  };
 }
 
 const DepthControl: React.FC<{
@@ -411,11 +505,13 @@ const DepthControl: React.FC<{
   suggested: Depth;
   disabled: boolean;
   hints: Record<Depth, string>;
+  name: string;
   onChange: (depth: Depth) => void;
-}> = ({ value, suggested, disabled, hints, onChange }) => (
+}> = ({ value, suggested, disabled, hints, name, onChange }) => (
   <div
     role="radiogroup"
-    aria-label="Depth"
+    aria-label={`Depth for ${name}`}
+    onKeyDown={disabled ? undefined : radioKeys(DEPTHS as readonly Depth[], value, onChange)}
     className="flex shrink-0 rounded-lg border border-white/10 bg-black/20 p-0.5"
   >
     {DEPTHS.map((depth) => (
@@ -425,6 +521,7 @@ const DepthControl: React.FC<{
         key={depth}
         role="radio"
         aria-checked={depth === value}
+        tabIndex={depth === value ? 0 : -1}
         title={`${hints[depth]}${depth === suggested ? ' (suggested)' : ''}`}
         disabled={disabled}
         onClick={() => onChange(depth)}
@@ -449,8 +546,9 @@ const ViewPicker: React.FC<{
   topic: PlanTopic;
   value: ViewKey;
   disabled: boolean;
+  name: string;
   onChange: (view: ViewKey) => void;
-}> = ({ topic, value, disabled, onChange }) => {
+}> = ({ topic, value, disabled, name, onChange }) => {
   if (topic.views.length === 1) {
     const only = topic.views[0]!;
     const Icon = viewIcon[only];
@@ -462,7 +560,12 @@ const ViewPicker: React.FC<{
     );
   }
   return (
-    <div role="radiogroup" aria-label="Shown as" className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <div
+      role="radiogroup"
+      aria-label={`Shown as, for ${name}`}
+      onKeyDown={disabled ? undefined : radioKeys(topic.views, value, onChange)}
+      className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3"
+    >
       {topic.views.map((view, i) => {
         const Icon = viewIcon[view];
         const on = view === value;
@@ -473,6 +576,7 @@ const ViewPicker: React.FC<{
             key={view}
             role="radio"
             aria-checked={on}
+            tabIndex={on ? 0 : -1}
             disabled={disabled}
             title={`Drawn as ${VIEWS[view].scenes.map(aType).join(' or ')} scene`}
             onClick={() => onChange(view)}
@@ -497,13 +601,21 @@ const ViewPicker: React.FC<{
 };
 
 const HandBack: React.FC<{ hasVideo: boolean; changed: boolean }> = ({ hasVideo, changed }) => {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const say = 'update the video';
   const copy = () => {
-    void navigator.clipboard?.writeText(say).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    const done = (state: 'copied' | 'failed') => {
+      setCopied(state);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied('idle'), 1500);
+    };
+    if (!navigator.clipboard) return done('failed');
+    navigator.clipboard.writeText(say).then(
+      () => done('copied'),
+      () => done('failed'),
+    );
   };
   if (hasVideo && !changed) return null;
   return (
@@ -521,7 +633,8 @@ const HandBack: React.FC<{ hasVideo: boolean; changed: boolean }> = ({ hasVideo,
               onClick={copy}
               className="flex items-center gap-1 rounded-md border border-white/15 px-2.5 py-1 text-xs hover:bg-white/10"
             >
-              {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
+              {copied === 'copied' ? <Check size={12} /> : <Copy size={12} />}{' '}
+              {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed, type it' : 'Copy'}
             </button>
           </>
         ) : (

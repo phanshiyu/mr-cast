@@ -338,8 +338,10 @@ impl SceneView for ImageView {
                         let th = fit_height(label, LineHeight::Fit);
                         let (bw, bh) = (tw + 28.0, th + 12.0);
                         let by = if at.y > 60.0 { y - 10.0 - bh } else { y + h + 10.0 };
-                        dl.rect(x - 3.0, by, bw, bh, BoxStyle::fill(ACCENT).radius(10.0));
-                        draw_fit(dl, label, x - 3.0 + 14.0, by + 6.0, TextOpts::new(BG));
+                        // Over the region's left edge, kept inside the picture's frame.
+                        let lx = (x - 3.0).min(ax + aw - bw).max(ax);
+                        dl.rect(lx, by, bw, bh, BoxStyle::fill(ACCENT).radius(10.0));
+                        draw_fit(dl, label, lx + 14.0, by + 6.0, TextOpts::new(BG));
                     }
                     dl.restore();
                 }

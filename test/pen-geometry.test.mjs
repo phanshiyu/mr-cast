@@ -46,3 +46,25 @@ test('a circle with nothing beside it stays an ellipse with room around the targ
   const xs = strokes.flatMap((s) => s.points).map((p) => p.x);
   assert.ok(alone.x - Math.min(...xs) > 25);
 });
+
+test('a circle on a row in a list stays in the gaps above and below it and off the row', () => {
+  // Rows of a list 24 tall, 6 apart, as file names or code lines.
+  const rows = [0, 1, 2, 3, 4].map((i) => ({ x: 200, y: 100 + 30 * i, width: 200, height: 24 }));
+  for (let seed = 1; seed <= 20; seed++) {
+    const { strokes } = sketchMark('circle', rows[2], area, rows, seed, 5);
+    const points = strokes.flatMap((s) => s.points);
+    const ys = points.map((p) => p.y);
+    assert.ok(
+      Math.min(...ys) >= rows[2].y - 8,
+      `seed ${seed}: reaches ${Math.round(rows[2].y - Math.min(...ys))} px up`,
+    );
+    assert.ok(
+      Math.max(...ys) <= rows[2].y + rows[2].height + 8,
+      `seed ${seed}: reaches ${Math.round(Math.max(...ys) - rows[2].y - rows[2].height)} px down`,
+    );
+    assert.deepEqual(
+      points.filter((p) => inside(p, rows[2])),
+      [],
+    );
+  }
+});

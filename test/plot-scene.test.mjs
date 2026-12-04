@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exprOf } from '../shared/expr.mjs';
-import { plotAxes, plotGeometry } from '../shared/plot.mjs';
+import { plotAxes, plotGeometry, plotLabels } from '../shared/plot.mjs';
 import { viewRect } from '../shared/camera.mjs';
 import { walkStates } from '../shared/state-steps.mjs';
 import { resolveRef } from '../shared/targets.mjs';
@@ -191,7 +191,7 @@ test('validate fails on an area between a line that does not exist, lines on a n
   ]);
 });
 
-test('validate warns where a line has no value, where a point leaves the plot, and where labels collide', async () => {
+test('validate warns where a line has no value and where a point leaves the plot', async () => {
   const { errors, warnings } = await check({
     type: 'plot',
     narration: 'n',
@@ -208,10 +208,38 @@ test('validate warns where a line has no value, where a point leaves the plot, a
   assert.deepEqual(errors, []);
   assert.deepEqual(warnings, [
     'scenes[0].functions[0].y: has no value at x = 0 (with a = 1) at the start, so its line breaks there; check the expression, or start it past that point with from',
-    'scenes[0].points[1].label: "another long label" overlaps the label of "p" at the start; shorten one, give a point a side, or move the parts apart',
     "scenes[0].points[0].at: lands at (20, 2) (with a = 20) from step 0, outside the plot, so it is not drawn; move it inside the axes' ranges",
     "scenes[0].points[1].at: lands at (20.5, 2) (with a = 20) from step 0, outside the plot, so it is not drawn; move it inside the axes' ranges",
   ]);
+});
+
+test('validate warns where labels collide on every side', async () => {
+  // Too long for the left or right, the third label finds above and below taken.
+  const long = (n) => `the ${n} label, long enough that it runs off the plot to either side of its point`;
+  const { warnings } = await check({
+    type: 'plot',
+    narration: 'n',
+    x: { from: 0, to: 10, ticks: 1 },
+    y: { from: -5, to: 5 },
+    points: ['first', 'second', 'third'].map((n) => ({ id: n, at: [5, 2], label: long(n) })),
+  });
+  assert.deepEqual(warnings, [
+    `scenes[0].points[2].label: "${long('third')}" overlaps the label of "first" at the start; shorten one, give a point a side, or move the parts apart`,
+  ]);
+});
+
+test("a point's label keeps off the curve and its guides, trying its side first", () => {
+  const scene = {
+    ...growth,
+    points: [{ id: 'marker', at: [10, '10000 * 1.07^10'], label: '$19,672', side: 'left', guides: true }],
+    functions: [{ id: 'growth', y: '10000 * 1.07^x' }],
+  };
+  const axes = plotAxes(scene, { width: 1712, height: 734 });
+  const geometry = plotGeometry(scene, axes, {});
+  const [label] = plotLabels(scene, axes, geometry, {});
+  const dot = geometry.get('marker').dot;
+  // Left of the dot runs its guide to the y axis and below it the curve, so the label moves above.
+  assert.ok(label.box.y + label.box.height < dot[1], JSON.stringify({ box: label.box, dot }));
 });
 
 test('validate warns when tick labels overlap, and fails on a step that would draw too many ticks', async () => {

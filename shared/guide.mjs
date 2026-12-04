@@ -5,6 +5,7 @@
 import { QUESTIONS, decisionLead, decisionsOf } from './brief.mjs';
 import { lineSpan } from './review.mjs';
 import { plainText } from './markup.mjs';
+import { hunkSpan } from './reading.mjs';
 
 const QUESTION_LABELS = {
   why: 'Why',
@@ -115,9 +116,19 @@ export function guidePanel(storyboard, hunks) {
     })),
     decisions: decisionsOf(object(brief.approach)).map((d) => ({
       kind: d.kind,
-      lead: decisionLead(d),
+      lead:
+        d.kind === 'code' ? decisionLead({ ...d, cite: d.cite.map((id) => citedLines(hunks, id)) }) : decisionLead(d),
       text: oneLine(d.text),
     })),
     ask: strings(brief.ask),
   };
+}
+
+/** "src/limiter.ts:12-30" for a cited hunk id, so the page names a place a reviewer can open; the id when unknown. */
+function citedLines(hunks, id) {
+  const hunk = hunks?.[id];
+  if (!hunk?.lines) return id;
+  const { file, range } = hunkSpan(hunk);
+  if (!range) return file;
+  return `${file}:${range[0] === range[1] ? range[0] : `${range[0]}-${range[1]}`}`;
 }

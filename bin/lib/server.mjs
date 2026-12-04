@@ -46,9 +46,9 @@ const TYPES = {
  * It opens the file first, so a clip deleted meanwhile still streams or answers 404, and a
  * read that fails cannot take the server down.
  */
-function sendFile(req, res, file, headers = {}) {
+function sendFile(req, res, file, headers = {}, missing = (r) => send(r, 404, 'not found')) {
   fs.open(file, 'r', (openErr, fd) => {
-    if (openErr) return send(res, 404, 'not found');
+    if (openErr) return openErr.code === 'ENOENT' ? missing(res) : send(res, 404, 'not found');
     fs.fstat(fd, (err, st) => {
       // The client went away, or the server closed, while the file opened: piping to the dead response would throw.
       if (res.destroyed) return fs.close(fd, () => {});
@@ -89,6 +89,11 @@ function streamFd(res, fd, range = {}) {
   });
 }
 
+function noContent(res) {
+  res.writeHead(204, { 'Cache-Control': 'no-store' });
+  res.end();
+}
+
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end(body);
@@ -117,7 +122,7 @@ function sendJson(res, status, value) {
  * token from the URL mr-cast opened, which other sites cannot read. A JSON content type makes a browser ask
  * first for a cross-site request, which this server never allows.
  */
-function postChoice(req, res, { token, dataDir }) {
+function postChoice(req, res, { token, dataDir, preread }) {
   const given = Buffer.from(String(req.headers[TOKEN_HEADER] ?? ''));
   if (given.length !== token.length || !timingSafeEqual(given, token))
     return sendJson(res, 403, { error: 'missing or wrong token; open the URL mr-cast printed' });
@@ -142,7 +147,7 @@ function postChoice(req, res, { token, dataDir }) {
     }
     let result;
     try {
-      result = writeChoice(dataDir, body);
+      result = writeChoice(dataDir, body, { preread });
     } catch (err) {
       result = { status: 500, error: `could not write plan.json: ${err.message}` };
     }
@@ -168,7 +173,8 @@ function listen(server, port) {
 
 /**
  * Serve the player from `distDir` and live data from `dataDir`.
- * `onDataChange(fileName)` runs (debounced, one batch at a time, awaited) before clients are told to reload. When
+ * `onDataChange(fileName)` runs (debounced, one batch at a time, awaited) before clients are told to reload; it may
+ * return `{ problems }`, the lines that keep the page on its last good storyboard ([] once it is good again). When
  * `holding()` is true once the batch is done, clients are told only that an update is coming, and the caller reloads
  * them later with `reload()`.
  * `getVoiceover()` is the voiceover the player should use, or null for silent scenes. `getStoryboard()`, when given,
@@ -221,14 +227,21 @@ export async function startServer({
     // its own name to 127.0.0.1 and read responses, but its requests carry the wrong Host.
     if (!allowedHosts.has(req.headers.host?.toLowerCase())) return send(res, 403, 'forbidden host');
     let pathname;
+    let search;
     try {
-      ({ pathname } = new URL(req.url, `http://${HOST}`));
+      ({ pathname, search } = new URL(req.url, `http://${HOST}`));
     } catch {
       return send(res, 400, 'bad request');
     }
+    // The page loads its assets and data relative to its own path, so /plan/ would look for them under /plan/.
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      // Leading slashes collapse to one, so the target can never read as another site (//evil.example).
+      res.writeHead(308, { Location: `/${pathname.replace(/^\/+|\/+$/g, '')}${search}` });
+      return res.end();
+    }
     if (pathname === '/plan/choice') {
       if (req.method !== 'POST') return send(res, 405, 'method not allowed');
-      return postChoice(req, res, { token: tokenBytes, dataDir });
+      return postChoice(req, res, { token: tokenBytes, dataDir, preread: audience === 'preread' });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
 
@@ -252,7 +265,7 @@ export async function startServer({
 
     if (pathname === '/data/voiceover.json') {
       const voiceover = getVoiceover?.();
-      if (!voiceover) return send(res, 404, 'not found');
+      if (!voiceover) return noContent(res);
       res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify(voiceover));
     }
@@ -280,7 +293,8 @@ export async function startServer({
     const data = pathname.match(/^\/data\/([^/]+)$/);
     if (data) {
       if (!DATA_FILES.has(data[1])) return send(res, 404, 'not found');
-      return sendFile(req, res, path.join(dataDir, data[1]), { 'Cache-Control': 'no-store' });
+      // A run without one of its optional files gets 204, which the page reads as absent without a console error.
+      return sendFile(req, res, path.join(dataDir, data[1]), { 'Cache-Control': 'no-store' }, noContent);
     }
 
     const file = safeJoin(root, pathname);
@@ -335,13 +349,18 @@ export async function startServer({
       const changed = [...pending];
       pending.clear();
       handling = handling.then(async () => {
+        // The last word on the storyboard in this batch: the problems that keep the page on its last good version
+        // (an empty list once it is good again), sent to the page as a `problems` event.
+        let problems = null;
         for (const f of changed) {
           try {
-            await onDataChange?.(f);
+            const result = await onDataChange?.(f);
+            if (Array.isArray(result?.problems)) problems = result.problems;
           } catch (err) {
             console.error(`mr-cast: ${f} changed · ${err.message}`);
           }
         }
+        if (problems) broadcast(`event: problems\ndata: ${JSON.stringify(problems.map(String))}\n\n`);
         // Asked only now: a voicing can finish, or be superseded, while the batch is handled.
         broadcast(holding?.() ? 'event: updating\ndata: updating\n\n' : 'event: change\ndata: change\n\n');
       });

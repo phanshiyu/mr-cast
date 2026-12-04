@@ -147,6 +147,8 @@ fn line(a: Pt, b: Pt, n: usize, bow: f64, waver: f64, rand: &mut Random) -> Vec<
 const NEIGHBOUR_REACH: f64 = 4.0;
 const RING_CLEAR: f64 = 10.0;
 const WOBBLE_LOW: f64 = 0.94;
+/// The least a ring reaches above and below a row in a list.
+const ROW_REACH: f64 = 4.0;
 
 fn side_gaps(t: &Bx, obstacles: &[Bx]) -> f64 {
     let level = obstacles.iter().filter(|o| overlap(o, t) == 0.0 && o.y < t.bottom() && o.bottom() > t.y);
@@ -162,22 +164,44 @@ fn side_gaps(t: &Bx, obstacles: &[Bx]) -> f64 {
     m
 }
 
+/// The gap between the target and the nearest box above or below it that shares some of its width, as rows in a list.
+fn row_gap(t: &Bx, obstacles: &[Bx]) -> f64 {
+    let stacked = obstacles.iter().filter(|o| overlap(o, t) == 0.0 && o.x < t.right() && o.right() > t.x);
+    let mut m = f64::INFINITY;
+    for o in stacked {
+        if o.bottom() <= t.y {
+            m = m.min(t.y - o.bottom());
+        }
+        if o.y >= t.bottom() {
+            m = m.min(o.y - t.bottom());
+        }
+    }
+    m
+}
+
+/// A ring that clears the target's corners: an ellipse where there is room; hemmed in beside (cells in a row) or
+/// above and below (rows in a list), a superellipse that hugs the target inside the gap between them.
 fn ring(t: &Bx, area: &Bx, obstacles: &[Bx], rand: &mut Random) -> Stroke {
     let c = t.center();
     let (a, b) = (t.width / 2.0, t.height / 2.0);
     let room_y = (b + 4.0).max((c.y - area.y).min(area.bottom() - c.y) - 6.0);
-    let ry = room_y.min(b + clamp_to(0.35 * b + 10.0, 12.0, 36.0));
+    let reach = clamp_to(0.35 * b + 10.0, 12.0, 36.0);
+    let gap = row_gap(t, obstacles);
+    let listed = gap < reach;
+    let ry = room_y.min(b + if listed { (0.6 * gap).max(ROW_REACH) } else { reach });
     let clears = a / (1.0 - (b / ry).powi(2)).max(0.2).sqrt();
     let room_x = (a + 4.0).max((c.x - area.x).min(area.right() - c.x) - 6.0);
-    let free = room_x.min((a + 16.0).max(clears));
+    let free = if listed { a + 16.0 } else { room_x.min((a + 16.0).max(clears)) };
     let rx = (a + RING_CLEAR).max(free.min(a + side_gaps(t, obstacles) + NEIGHBOUR_REACH));
-    let low = if rx < free { WOBBLE_LOW } else { 1.0 };
+    let low = if listed || rx < free { WOBBLE_LOW } else { 1.0 };
     let (cx, cy) = (a / (low * rx), b / (low * ry));
     let mut n = 2.0f64;
     while n < 8.0 && cx.powf(n) + cy.powf(n) > 1.0 + 1e-9 {
         n += 0.1;
     }
-    let tilt = rand.jitter(0.03);
+    // A row in a list is ringed level: tilted, a long ring would dip into the rows beside it.
+    let lean = rand.jitter(0.03);
+    let tilt = if listed { 0.0 } else { lean };
     let start = -2.2 + rand.jitter(0.25);
     let sweep = 2.0 * std::f64::consts::PI + 0.4 + rand.next() * 0.3;
     // 6.28, not TAU: the TS multiplies by 6.28.

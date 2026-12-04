@@ -304,12 +304,18 @@ fn fit_lead(kind: &'static str, text: &str, width: f64, at: Where, scale: f64) -
     {
         let mut fs = s.clone();
         fs.markup = Some(false);
+        // The figure leaves room beside it for the unit's longest word at the unit's smallest size.
+        let unit_font = Font::new(Family::Sans, 700.0, UNIT_MIN).spacing(-0.5);
+        let unit_need = unit.split_whitespace().map(|w| measure(w, &unit_font)).fold(0.0, f64::max);
+        if unit_need > 0.0 {
+            fs.width = fs.width.min(width - unit_need - size * 0.12);
+        }
         let main = fit_text(&figure, &fs);
         let mut us = slot(
             "number unit",
             700.0,
             32f64.max(crate::timing::js_round(main.size * 0.3)),
-            26.0,
+            UNIT_MIN,
             2,
             1.1,
             1f64.max(width - main.width - main.size * 0.12),
@@ -321,6 +327,9 @@ fn fit_lead(kind: &'static str, text: &str, width: f64, at: Where, scale: f64) -
     }
     LeadFit { kind, main: fit_text(text, &s), unit: None, count: None }
 }
+
+/// The smallest size a number's unit is drawn at.
+const UNIT_MIN: f64 = 26.0;
 
 fn quote_indent(at: Where, scale: f64) -> f64 {
     let t = lead_type("quote");

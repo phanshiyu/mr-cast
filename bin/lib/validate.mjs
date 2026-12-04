@@ -365,6 +365,58 @@ function mermaidMessage(err) {
     .join(' ');
 }
 
+/** Below this the engine's mermaid scene draws 16px text under 12px and says it is too large (scenes/mermaid.rs MIN_LEGIBLE). */
+const MERMAID_MIN_SCALE = 0.75;
+/** The content box a titled scene gives a diagram (theme.rs `content_box`). */
+const MERMAID_BOX = { width: 1712, height: 734 };
+
+/**
+ * The scale a flowchart draws at, estimated from its nodes and edges as Mermaid lays it out: ranks along the longest
+ * path, 50px apart, and labels of about 7.5px a character wrapping at 120px. null for any other diagram, or one Mermaid
+ * cannot hand over. The engine lays it out with merman, which validate cannot run, so this only flags the clear cases.
+ */
+async function flowchartScale(mermaid, code) {
+  let diagram;
+  try {
+    diagram = await mermaid.mermaidAPI.getDiagramFromText(code);
+  } catch {
+    return null;
+  }
+  if (!/^flowchart/.test(diagram?.type ?? '')) return null;
+  const db = diagram.db;
+  const vertices = [...(db.getVertices?.().values?.() ?? [])];
+  if (!vertices.length) return null;
+  const across = /^(LR|RL)$/.test(db.getDirection?.() ?? 'TB');
+  const size = new Map(
+    vertices.map((v) => {
+      const chars = String(v.text ?? v.id).length;
+      const lines = Math.max(1, Math.ceil((chars * 7.5) / 120));
+      return [v.id, { w: Math.min(chars * 7.5, 120) + 30, h: lines * 24 + 14 }];
+    }),
+  );
+  const next = new Map();
+  for (const e of db.getEdges?.() ?? []) next.set(e.start, [...(next.get(e.start) ?? []), e.end]);
+  // Each node's rank: the longest path down to it, with edges back up a cycle left out.
+  const rank = new Map();
+  const visit = (id, depth, path) => {
+    if (path.has(id) || (rank.get(id) ?? -1) >= depth) return;
+    rank.set(id, depth);
+    path.add(id);
+    for (const to of next.get(id) ?? []) visit(to, depth + 1, path);
+    path.delete(id);
+  };
+  for (const v of vertices) visit(v.id, 0, new Set());
+  const ranks = new Map();
+  for (const [id, r] of rank) ranks.set(r, [...(ranks.get(r) ?? []), size.get(id) ?? { w: 0, h: 0 }]);
+  const along = (s) => (across ? s.w : s.h);
+  const cross = (s) => (across ? s.h : s.w);
+  const rows = [...ranks.values()];
+  const main = rows.reduce((sum, row) => sum + Math.max(...row.map(along)), 0) + 50 * (rows.length - 1);
+  const side = Math.max(...rows.map((row) => row.reduce((sum, s) => sum + cross(s), 0) + 50 * (row.length - 1)));
+  const [w, h] = across ? [main, side] : [side, main];
+  return Math.min(MERMAID_BOX.width / w, MERMAID_BOX.height / h);
+}
+
 async function checkMermaid(diagrams, errors, warnings) {
   if (diagrams.length === 0) return;
   let mermaid;
@@ -379,6 +431,11 @@ async function checkMermaid(diagrams, errors, warnings) {
   for (const { p, code } of diagrams) {
     try {
       await mermaid.parse(code);
+      const scale = await flowchartScale(mermaid, code);
+      if (scale !== null && scale < MERMAID_MIN_SCALE)
+        warnings.push(
+          `${p}.code: about ${Math.round(scale * 100)}% of its size once it fits the frame, so its text draws near ${Math.round(16 * scale)}px, too small to read, and the scene says so under it; split it into smaller diagrams, or shorten its labels`,
+        );
     } catch (err) {
       // Syntax errors are plain Errors; a TypeError means the Node stand-ins fell short, not that the diagram is wrong.
       if (err instanceof TypeError)
@@ -646,8 +703,14 @@ async function validateScenes(
           if (!isStr(e?.name)) errors.push(`${q}.name: required string`);
           if (!Array.isArray(e?.fields) || e.fields.length === 0)
             return errors.push(`${q}.fields: required non-empty array`);
+          const names = new Set();
           e.fields.forEach((f, k) => {
             if (!isStr(f?.name)) errors.push(`${q}.fields[${k}].name: required string`);
+            else if (names.has(f.name))
+              errors.push(
+                `${q}.fields[${k}].name: ${JSON.stringify(f.name)} is named twice; every field of a table has its own name`,
+              );
+            else names.add(f.name);
             if (f?.type !== undefined && typeof f.type !== 'string')
               errors.push(`${q}.fields[${k}].type: must be a string`);
           });
@@ -719,7 +782,7 @@ async function validateScenes(
         break;
 
       case 'terminal':
-        checkTerminal(s, p, errors);
+        checkTerminal(s, p, errors, warnings);
         break;
 
       case 'array':
@@ -766,7 +829,7 @@ async function validateScenes(
     // The highlight check trusts the scene's own schema, not the others'.
     if (errors.length === errorsBefore) checkHighlight(s, p, hunks ?? {}, warnings);
     checkPenMarks(s, p, hunks ?? {}, errors);
-    checkInk(s, p, hunks ?? {}, errors);
+    checkInk(s, p, hunks ?? {}, errors, warnings);
     checkCamera(s, p, hunks ?? {}, errors);
     checkSpokenMarkup(s, p, warnings);
   });

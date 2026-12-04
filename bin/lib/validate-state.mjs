@@ -202,7 +202,7 @@ function checkValues(members, q, kind, ids, errors) {
       errors.push(`${at}: must be text, a number, or { "ref": "<object id>" }`);
     else if (!ids.has(value.ref))
       errors.push(
-        `${at}: points at "${value.ref}", which is no object; objects are ${quoted([...ids])}${didYouMean(value.ref, [...ids])}`,
+        `${at}: points at "${value.ref}", which is no object; ${ids.size ? `objects are ${quoted([...ids])}${didYouMean(value.ref, [...ids])}` : 'the scene has no objects'}`,
       );
   }
 }

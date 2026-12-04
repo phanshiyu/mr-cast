@@ -11,7 +11,7 @@ const bundled = await build({
   platform: 'node',
   logLevel: 'silent',
 });
-const { formatValue, layoutChart, valueLabels } = await import(
+const { delta, formatValue, layoutChart, valueLabels } = await import(
   `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
 );
 
@@ -78,6 +78,17 @@ test('validate warns on a chart value label that runs into the one on its left, 
 test('a chart value of 10,000 or more is compacted to three significant digits', () => {
   assert.equal(formatValue(12345, { unit: 'req/s' }), '12.3k req/s');
   assert.equal(formatValue(3_400_000, {}), '3.4M');
+});
+
+test('a huge chart value steps up to T and P, and never prints its unit twice', () => {
+  assert.equal(formatValue(2.5e12, {}), '2.5T');
+  assert.equal(formatValue(1.2e16, { unit: 'B' }), '12P B');
+  assert.equal(formatValue(3e9, { unit: 'B' }), '3,000M B');
+});
+
+test('a change badge from a negative value is a percentage, not a ratio', () => {
+  assert.equal(delta(-2, 4, undefined).text, '+300%');
+  assert.equal(delta(2, 8, undefined).text, '×4');
 });
 
 test('validate names a chart badges field that is not true or false', async () => {

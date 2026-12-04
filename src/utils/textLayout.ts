@@ -26,6 +26,8 @@ const RULE = { width: 120, height: 7 };
 /** The question mark beside a question takes this share of the width. */
 const QUESTION_ROOM = 0.2;
 const SIDE_GUTTER = 64;
+/** The smallest size a number's unit is drawn at. */
+const UNIT_MIN = 26;
 /** Items sit after their dot, its gap and the shift a lit item takes. */
 const BULLET_INDENT = 12 + 22 + 12;
 /** A quote's opening mark, as a multiple of the quote's size, and the gap between it and the quote. */
@@ -206,13 +208,17 @@ function fitLead(kind: LeadKind, text: string, width: number, where: Where, scal
   if (kind === 'number') {
     const split = splitNumber(text);
     if (split) {
-      const main = fitText(split.figure, { ...slot, markup: false }, path);
+      // The figure leaves room beside it for the unit's longest word at the unit's smallest size.
+      const unitFont = { family: 'sans', weight: 700, size: UNIT_MIN, letterSpacing: -0.5 } as const;
+      const unitNeed = Math.max(0, ...split.unit.split(/\s+/).map((w) => measure(w, unitFont)));
+      const figureW = unitNeed > 0 ? Math.min(slotWidth, width - unitNeed - size * 0.12) : slotWidth;
+      const main = fitText(split.figure, { ...slot, width: figureW, markup: false }, path);
       const unitSlot = {
         ...SANS,
         name: 'number unit',
         weight: 700,
         size: Math.max(32, Math.round(main.size * 0.3)),
-        min: 26,
+        min: UNIT_MIN,
         lines: 2,
         lineHeight: 1.1,
         letterSpacing: -0.5,

@@ -105,6 +105,7 @@ flowchart TB
   engine-cli --> core-script
   engine-cli --> dizione
   engine-wasm --> core-api
+  engine-wasm --> core-script
   page --> engine-wasm
   core-composition ~~~ core-scene-types
   core-drawing ~~~ core-model
@@ -160,6 +161,8 @@ in `THIRD-PARTY-NOTICES.md` at the repository's root, which ships in the package
 
 After changing shared/textfit.mjs, shared/font-metrics.mjs, src/fit/slots.ts or shared/timing.mjs, run
 `node scripts/engine-dump.mjs data` and `node scripts/engine-dump.mjs fixtures`; `cargo test` then shows any drift.
+After changing a bundled font or a face's fallbacks (text.rs `chain`), run `node scripts/engine-dump.mjs glyphs`, which
+writes the characters each face draws for `validate`; a character no font has draws as a box.
 
 Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and
 `cargo build -p mrc_core --target wasm32-unknown-unknown`.

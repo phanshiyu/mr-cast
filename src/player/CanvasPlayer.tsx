@@ -20,6 +20,30 @@ const loadWasm = () => {
   return wasm;
 };
 
+/** Each of the run's pictures as straight RGBA rows; one that will not load or decode is left out (a placeholder). */
+async function loadPictures(w: VideoPlayerProps['walkthrough']) {
+  const base = w.imageBaseUrl;
+  if (base === undefined || !w.images) return [];
+  const loaded = await Promise.all(
+    Object.entries(w.images).map(async ([src, entry]) => {
+      try {
+        const res = await fetch(base + entry.file);
+        if (!res.ok) return null;
+        const bitmap = await createImageBitmap(await res.blob());
+        const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = c.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(bitmap, 0, 0);
+        const { data } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+        return { src, width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return loaded.filter((p) => p !== null);
+}
+
 /** How far a clip may drift from the frame clock before it is moved back. */
 const DRIFT_S = 0.08;
 
@@ -33,6 +57,8 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   initiallyMuted,
   poster,
   playbackRate,
+  fullscreenOverlay,
+  children,
   ref,
 }) => {
   const box = useRef<HTMLDivElement>(null);
@@ -49,6 +75,14 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   const [volume, setVolume] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Whether the walkthrough has loaded once, so a live reload keeps the viewer's play or pause instead of autoplaying.
+  const loaded = useRef(false);
+  // Play asked for before the renderer loaded, or playing when a live reload swapped the walkthrough.
+  const wantPlay = useRef(false);
+  // The volume to come back to when unmuting a slider dragged to 0.
+  const lastVolume = useRef(1);
+  // A single click toggles play after a moment, so a double click (full screen) does not also pause and resume.
+  const clickTimer = useRef(0);
 
   const clips = useMemo(() => voiceClips(timeline(walkthrough.storyboard, walkthrough.voiceover)), [walkthrough]);
   const audios = useMemo(
@@ -184,6 +218,11 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   const play = useCallback(() => {
     const c = clock.current;
     if (c.playing) return;
+    // Without a renderer there is nothing to show: play once it loads, and never over an error.
+    if (!engine.current) {
+      wantPlay.current = true;
+      return;
+    }
     if (c.frame >= total - 1) show(0);
     Object.assign(c, { playing: true, anchorFrame: c.frame, anchorTime: performance.now() });
     setPlaying(true);
@@ -223,6 +262,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
       pause,
       toggle: () => (clock.current.playing ? pause() : play()),
       getCurrentFrame: () => clock.current.frame,
+      isPlaying: () => clock.current.playing,
       addEventListener: (type: PlayerEvent, l: PlayerListener) => {
         events.set(type, (events.get(type) ?? new Set()).add(l));
       },
@@ -263,16 +303,34 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
           setError(String(err));
           return;
         }
+        const player = engine.current.player;
+        // The engine reads no files: the run's pictures are decoded here and handed over, then the scenes are
+        // prepared again and the frame redrawn. Until then an image scene draws its placeholder.
+        void loadPictures(walkthrough).then((pictures) => {
+          if (!live || engine.current?.player !== player || !pictures.length) return;
+          for (const p of pictures) player.addPicture(p.src, p.width, p.height, p.rgba);
+          player.refresh();
+          draw.current.frame = -1;
+          paint(clock.current.frame);
+        });
         draw.current.frame = -1;
         paint(clock.current.frame);
-        if (autoPlay && !clock.current.playing) play();
+        // The first load may autoplay; a reload plays again only if it was playing.
+        const first = !loaded.current;
+        loaded.current = true;
+        if (wantPlay.current || (first && autoPlay)) {
+          wantPlay.current = false;
+          play();
+        }
       },
       (err: unknown) => setError(`could not load the player's renderer: ${String(err)}`),
     );
     return () => {
       live = false;
+      if (clock.current.playing) wantPlay.current = true;
       clock.current.playing = false;
       cancelAnimationFrame(draw.current.raf);
+      setPlaying(false);
       engine.current?.player.free();
       engine.current = null;
     };
@@ -296,10 +354,23 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
     };
   }, [paint]);
 
+  // iPhone Safari has no element full screen, and a browser may refuse it: the button shows only where it can work.
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled === true;
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void box.current?.requestFullscreen();
+    if (!canFullscreen) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void box.current?.requestFullscreen().catch(() => {});
   };
+  const toggle = () => (clock.current.playing ? pause() : play());
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const toggleMute = () => {
+    if (muted || volume === 0) {
+      setMuted(false);
+      if (volume === 0) setVolume(lastVolume.current);
+    } else setMuted(true);
+  };
+  const silent = muted || volume === 0;
+  const showPoster = Boolean(poster) && !played && !error;
 
   return (
     <div
@@ -310,9 +381,16 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
     >
       <canvas
         ref={canvas}
-        className="block h-full w-full cursor-pointer"
-        onClick={() => (clock.current.playing ? pause() : play())}
-        onDoubleClick={toggleFullscreen}
+        className="block h-full w-full cursor-pointer object-contain"
+        onClick={(e) => {
+          window.clearTimeout(clickTimer.current);
+          if (e.detail > 1) return;
+          clickTimer.current = window.setTimeout(toggle, canFullscreen ? 220 : 0);
+        }}
+        onDoubleClick={() => {
+          window.clearTimeout(clickTimer.current);
+          toggleFullscreen();
+        }}
         aria-label="Video"
       />
       {error ? (
@@ -320,47 +398,56 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
           {error}
         </div>
       ) : null}
-      {poster && !played ? (
+      {fullscreen ? fullscreenOverlay : null}
+      {children}
+      {poster && showPoster ? (
         // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the controls below play by keyboard
         <div className="absolute inset-0" onClick={play}>
           {poster()}
         </div>
       ) : null}
       <div
-        className={`absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-8 text-white transition-opacity ${
+        className={`absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-8 text-white transition-opacity sm:gap-3 ${
           playing ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
         <button
           type="button"
-          onClick={() => (playing ? pause() : play())}
+          onClick={toggle}
           aria-label={playing ? 'Pause' : 'Play'}
-          className="rounded p-1 hover:bg-white/10"
+          className="shrink-0 rounded p-1 hover:bg-white/10"
         >
           {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
-        <button
-          type="button"
-          onClick={() => setMuted((m) => !m)}
-          aria-label={muted ? 'Unmute' : 'Mute'}
-          className="rounded p-1 hover:bg-white/10"
-        >
-          {muted || volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          value={muted ? 0 : volume}
-          onChange={(e) => {
-            setVolume(Number(e.target.value));
-            setMuted(Number(e.target.value) === 0);
-          }}
-          aria-label="Volume"
-          className="w-20 accent-indigo-400"
-        />
-        <span className="font-mono text-xs tabular-nums text-slate-200">
+        {/* A silent video (--no-voice, or a voice that failed) has no sound to turn up or down. */}
+        {audios.length ? (
+          <>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={silent ? 'Unmute' : 'Mute'}
+              className="shrink-0 rounded p-1 hover:bg-white/10"
+            >
+              {silent ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v > 0) lastVolume.current = v;
+                setVolume(v);
+                setMuted(v === 0);
+              }}
+              aria-label="Volume"
+              className="hidden w-20 shrink-0 accent-indigo-400 sm:block"
+            />
+          </>
+        ) : null}
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-slate-200">
           {formatTime(frame)} / {formatTime(total)}
         </span>
         <input
@@ -370,17 +457,32 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
           step={1}
           value={frame}
           onChange={(e) => seekTo(Number(e.target.value))}
+          onKeyDown={(e) => {
+            // An arrow moves five seconds, not one frame; Home and End keep their native jump.
+            const step =
+              e.key === 'ArrowRight' || e.key === 'ArrowUp'
+                ? 1
+                : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+                  ? -1
+                  : 0;
+            if (!step) return;
+            e.preventDefault();
+            seekTo(clock.current.frame + step * 5 * FPS);
+          }}
           aria-label="Seek"
-          className="flex-1 accent-indigo-400"
+          aria-valuetext={`${formatTime(frame)} of ${formatTime(total)}`}
+          className="min-w-0 flex-1 accent-indigo-400"
         />
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-          className="rounded p-1 hover:bg-white/10"
-        >
-          {fullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
-        </button>
+        {canFullscreen ? (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+            className="shrink-0 rounded p-1 hover:bg-white/10"
+          >
+            {fullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+          </button>
+        ) : null}
       </div>
     </div>
   );

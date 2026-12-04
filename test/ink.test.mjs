@@ -388,3 +388,26 @@ test('validate warns when text written at a point lands on a tests matrix, and n
   ]);
   assert.deepEqual(await warningsOf(matrix([{ write: 'here', at: [0.02, 0.97] }])), []);
 });
+
+test('validate warns when a step queues more ink than its words last, and not when it fits', async () => {
+  const inkWarnings = async (draw) =>
+    (
+      await validateStoryboard(
+        { title: 't', scenes: [graph([{ focus: 'S', say: 'Ink everywhere.', draw }])] },
+        {},
+        { mode: 'explain' },
+      )
+    ).warnings.filter((w) => w.includes('.draw:'));
+  const busy = [
+    { brace: ['S', 'B'], note: 'every place' },
+    { arrow: ['S', 'A'], note: 'the long way round' },
+    { write: 'three roads in all', near: 'B' },
+    { circle: 'A', note: 'the end' },
+  ];
+  const [warning] = await inkWarnings(busy);
+  assert.match(
+    warning,
+    /^scenes\[0\]\.steps\[0\]\.draw: its ink takes about [\d.]+ s to draw, but the step lasts about/,
+  );
+  assert.deepEqual(await inkWarnings([{ circle: 'A' }]), []);
+});

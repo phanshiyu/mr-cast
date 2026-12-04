@@ -29,6 +29,19 @@ const CHALK_MUTED: Color = Color::rgba8(0xa6, 0xa3, 0x97, 1.0);
 const CHALK_FAINT: Color = Color::rgba8(0x6e, 0x6d, 0x66, 1.0);
 const PANEL: Color = Color::rgba8(0x20, 0x21, 0x1d, 1.0);
 
+/// The board's shades for the slices of a pie or the rows of a one-series chart, where its two colours would repeat
+/// after the first two: the chalk, then deeper and lighter green, orange and chalk, each told apart from the last.
+pub const SLICES: [Color; 8] = [
+    GREEN,
+    ORANGE,
+    CHALK,
+    CHALK_MUTED,
+    Color::rgba8(0x2a, 0x9d, 0x63, 1.0),
+    Color::rgba8(0xc2, 0x5a, 0x33, 1.0),
+    Color::rgba8(0xd8, 0xc9, 0xa0, 1.0),
+    Color::rgba8(0x9f, 0xe6, 0xbe, 1.0),
+];
+
 /// Each palette colour (src/components/theme.ts, tones.ts) and its colour on the board, by RGB.
 const SWAPS: &[([u8; 3], Color)] = &[
     ([0x7c, 0x8c, 0xff], GREEN),
@@ -110,13 +123,21 @@ pub fn swap_list(dl: &mut DisplayList) {
 /// The handwriting face is smaller for its size than the sans.
 const HAND_SCALE: f32 = 1.22;
 
+/// A sans style as the board writes it: the handwriting face, a little larger. Any other face as it is.
+pub fn hand(style: Style) -> Style {
+    if style.face != Face::Sans {
+        return style;
+    }
+    let weight = if style.weight >= 600.0 { 700.0 } else { 600.0 };
+    Style::new(Face::Hand, weight, style.size * HAND_SCALE)
+}
+
 /// Sans text written by hand: the same words in the handwriting face, a little larger. Code stays in its mono face.
 fn by_hand(run: &Arc<ShapedRun>) -> Arc<ShapedRun> {
     if run.style.face != Face::Sans || run.text.is_empty() {
         return run.clone();
     }
-    let weight = if run.style.weight >= 600.0 { 700.0 } else { 600.0 };
-    shape(&run.text, Style::new(Face::Hand, weight, run.style.size * HAND_SCALE))
+    shape(&run.text, hand(run.style))
 }
 
 fn hex(c: Color) -> String {

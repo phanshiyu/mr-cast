@@ -55,6 +55,10 @@ function checkItems(s, p, hunks, findings, errors, warnings, { preread, checks }
     if (item.flag !== undefined) checkFlag(item, q, hunks, findings, errors);
     if (isStr(item.hunkId) && Object.hasOwn(hunks, item.hunkId)) checkLines(item, q, hunks[item.hunkId], errors);
   });
+  if (readFirst === 0 && s.items.length)
+    warnings.push(
+      `${p}.items: every item is routine, so the scene has nothing under READ FIRST, only a count to skim; give the item to start with a check instead of "routine": true`,
+    );
   if (readFirst > READ_FIRST_MAX)
     warnings.push(
       `${p}.items: ${readFirst} items to read first; the scene shows the first ${READ_FIRST_MAX} and counts the rest, which reading.md and the player's Reading order panel list`,

@@ -38,6 +38,26 @@ const MIN_BODY: f64 = 0.5;
 const EXIT_FONT: f64 = 17.0;
 const EXIT_PAD: f64 = 13.0;
 const EXIT_GAP: f64 = 20.0;
+/// Columns between a terminal's tab stops.
+const TAB_STOP: usize = 8;
+
+/// A line of terminal output with each tab turned into spaces to the next tab stop, as a terminal shows it
+/// (`expandTerminalTabs`).
+pub fn expand_tabs(line: &str) -> String {
+    let mut out = String::new();
+    let mut col = 0;
+    for ch in line.chars() {
+        if ch == '\t' {
+            let n = TAB_STOP - col % TAB_STOP;
+            out.extend(std::iter::repeat_n(' ', n));
+            col += n;
+        } else {
+            out.push(ch);
+            col += 1;
+        }
+    }
+    out
+}
 
 // terminalCamera.ts
 const TYPE_CPS: f64 = 40.0;
@@ -49,6 +69,8 @@ const OUTPUT_SPREAD: f64 = 10.0;
 const TIMING_GAP: f64 = 4.0;
 const MARGIN: f64 = 20.0;
 const HOLD: f64 = 30.0;
+/// The fewest frames an entry plays in when a terminal without steps squeezes its entries into the narration.
+const MIN_ENTRY_FRAMES: f64 = 4.0;
 
 #[derive(Deserialize)]
 struct EntrySrc {
@@ -160,7 +182,7 @@ fn attempt(scene: &TerminalScene, w: f64, size: f64) -> Layout {
         }
         let mut lines = Vec::new();
         for (l, raw) in output_lines(entry).into_iter().enumerate() {
-            let text = raw.replace('\t', "  ");
+            let text = expand_tabs(raw);
             let text = text.trim_end();
             let body = text.trim_start();
             let spaces = text.chars().count() - body.chars().count();
@@ -389,10 +411,14 @@ fn schedule(scene: &TerminalScene, layout: &Layout, reach: &[i64], segments: &[S
         }
         return out;
     }
+    // Without steps the entries play in turn during the narration, squeezed into fewer frames each when it is short,
+    // so the last has played and held before the scene ends; `validate` warns when each gets under 12 frames.
     let narration = &segments[0];
-    let from = build_frames("terminal").max(narration.voice_from);
-    let span = f64::max(entries.len() as f64 * 12.0, narration.from + narration.duration - HOLD - from);
-    let slot = span / entries.len().max(1) as f64;
+    let end = narration.from + narration.duration - HOLD;
+    let n = entries.len().max(1) as f64;
+    let from = build_frames("terminal").max(narration.voice_from).min((end - n * MIN_ENTRY_FRAMES).max(0.0));
+    let span = (end - from).max(n * MIN_ENTRY_FRAMES);
+    let slot = span / n;
     for e in entries {
         play_group(std::slice::from_ref(e), from + e.index as f64 * slot, slot * 0.8, &mut out);
     }

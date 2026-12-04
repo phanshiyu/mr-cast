@@ -346,42 +346,49 @@ impl StateView {
         let (w, h) = (label.w as f32, label.h as f32);
         dl.group(|dl| {
             dl.translate(label.x as f32, label.y as f32);
-            dl.fade((appear * if change == Some("removed") { 0.85 } else { 1.0 } * em.opacity) as f32);
+            dl.fade(appear as f32);
             dl.scale_about(((0.9 + 0.1 * appear) * (1.0 + 0.12 * pulse)) as f32, 0.0, 0.0);
             dl.translate(-w / 2.0, -h / 2.0);
-            let border = if change.is_some() || highlight { color.alpha(0x99 as f32 / 255.0) } else { BORDER_STRONG };
-            let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
-            if pulse > 0.0 {
-                style = style.shadow(Shadow::new(0.0, 0.0, (24.0 * pulse) as f32, color.alpha(0x88 as f32 / 255.0)));
-            } else if highlight {
-                style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
-            }
-            dl.rect(0.0, 0.0, w, h, style);
-            let fit = &label.text;
-            let th = (fit.lines.len() as f64 * fit.size * fit.line_height) as f32;
-            let top = 1.0 + (h - 2.0 - th) / 2.0;
-            let left = 1.0 + 12.0;
-            let cw = w - 2.0 - 24.0;
-            draw_fit(dl, fit, left, top, TextOpts { align: Align::Center, width: cw, ..TextOpts::new(color) });
-            if change == Some("removed") {
-                let lh = fit.size as f32 * fit.line_height as f32;
-                let face: Face = fit.font.family.into();
-                for (k, line) in fit.lines.iter().enumerate() {
-                    let lw = drawn_width(fit, line, None);
-                    let base = top + k as f32 * lh + baseline_in(face, fit.size as f32, lh);
-                    strike(
-                        dl,
-                        Style::new(face, fit.font.weight as f32, fit.size as f32),
-                        left + (cw - lw) / 2.0,
-                        base,
-                        lw,
-                        color,
-                        None,
-                    );
+            // An opaque backing, so a dimmed label dims its border and text, never lets its edge show through.
+            dl.rect(0.0, 0.0, w, h, BoxStyle::fill(Color::css("#0d0f16")).radius(10.0));
+            dl.group(|dl| {
+                dl.fade(((if change == Some("removed") { 0.85 } else { 1.0 }) * em.opacity) as f32);
+                let border =
+                    if change.is_some() || highlight { color.alpha(0x99 as f32 / 255.0) } else { BORDER_STRONG };
+                let mut style = BoxStyle::fill(Color::css("#0d0f16")).radius(10.0).border(border, 1.0);
+                if pulse > 0.0 {
+                    style =
+                        style.shadow(Shadow::new(0.0, 0.0, (24.0 * pulse) as f32, color.alpha(0x88 as f32 / 255.0)));
+                } else if highlight {
+                    style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
                 }
-            }
-            let badges = badges_of(&t.marks, false);
-            corner_badges(dl, &badges, 12.0, w - 1.0 + 4.0, 1.0 - 19.0, 1.0);
+                dl.rect(0.0, 0.0, w, h, style);
+                let fit = &label.text;
+                let th = (fit.lines.len() as f64 * fit.size * fit.line_height) as f32;
+                let top = 1.0 + (h - 2.0 - th) / 2.0;
+                let left = 1.0 + 12.0;
+                let cw = w - 2.0 - 24.0;
+                draw_fit(dl, fit, left, top, TextOpts { align: Align::Center, width: cw, ..TextOpts::new(color) });
+                if change == Some("removed") {
+                    let lh = fit.size as f32 * fit.line_height as f32;
+                    let face: Face = fit.font.family.into();
+                    for (k, line) in fit.lines.iter().enumerate() {
+                        let lw = drawn_width(fit, line, None);
+                        let base = top + k as f32 * lh + baseline_in(face, fit.size as f32, lh);
+                        strike(
+                            dl,
+                            Style::new(face, fit.font.weight as f32, fit.size as f32),
+                            left + (cw - lw) / 2.0,
+                            base,
+                            lw,
+                            color,
+                            None,
+                        );
+                    }
+                }
+                let badges = badges_of(&t.marks, false);
+                corner_badges(dl, &badges, 12.0, w - 1.0 + 4.0, 1.0 - 19.0, 1.0);
+            });
         });
     }
 }

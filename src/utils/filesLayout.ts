@@ -150,9 +150,12 @@ function attempt(columns: readonly TreeRow[][], totalWidth: number, font: number
     ),
   );
   const hasNotes = all.some((r) => r.kind === 'file' && r.note);
-  const nameW = Math.min(nameNeed + 8, width * (hasNotes ? 0.46 : 0.7));
+  const countsW = counts ? COUNT_CHARS * font * 0.62 + 14 + BAR_MAX : 0;
+  // The names leave room for the counts and their bar inside the column.
+  const room = counts ? width - nameX - COL_GAP - countsW - PAD_X : Infinity;
+  const nameW = Math.min(nameNeed + 8, width * (hasNotes ? 0.46 : 0.7), room);
   const countsX = counts ? nameX + nameW + COL_GAP : null;
-  const noteX = (countsX ?? nameX + nameW) + (counts ? COUNT_CHARS * font * 0.62 + 14 + BAR_MAX : 0) + COL_GAP;
+  const noteX = (countsX ?? nameX + nameW) + countsW + COL_GAP;
   const noteW = width - PAD_X - noteX;
   const extras = (r: TreeRow) =>
     r.kind === 'file'

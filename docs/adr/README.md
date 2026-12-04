@@ -59,4 +59,5 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0049](0049-everything-drawn-on-the-board.md) | On the board, everything is drawn on the picture: a warning for card scenes, no pencil, hatching and two passes, quieter captions | Accepted |
 | [0050](0050-the-board-by-default-for-explanations.md) | The board is the default for explanations, with lighter hatching and the worked examples redrawn | Accepted |
 | [0051](0051-architecture-contract-checked-by-driftwall.md) | The architecture is a contract that driftwall checks: stacks, layers and parts in `architecture.mmd`, in `pnpm check` | Accepted |
+| [0052](0052-board-chart-slices-get-shades.md) | On the board, a chart's slices get eight shades of the board's colours, so neighbours differ | Accepted |
 | [0053](0053-ci-builds-each-output-once.md) | CI builds the engine and the player once per run, and reuses them while their sources are unchanged | Accepted |
