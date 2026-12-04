@@ -550,7 +550,7 @@ test('a reading item points at the lines that matter with "lines", inside its hu
     reading(items),
   ];
   const check = async (items) => {
-    const result = await validateStoryboard({ title: 'Rate limit', scenes: scenes(items) }, big, {
+    const result = await validateStoryboard({ title: 'Rate limit', look: 'plain', scenes: scenes(items) }, big, {
       audience: 'preread',
     });
     return { ...result, warnings: result.warnings.filter((w) => !w.startsWith('brief:')) };

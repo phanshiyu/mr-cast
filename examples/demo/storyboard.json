@@ -1,6 +1,13 @@
 {
   "title": "Rate limiting for the Orders API",
   "subtitle": "feature/rate-limit → main",
+  "tones": {
+    "good": "the right price, and what this branch adds",
+    "bad": "orders that are refused, fail or cost the wrong price"
+  },
+  "pictures": {
+    "orders": "<svg viewBox=\"0 0 1200 540\"><defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"var(--text)\" stroke=\"none\"/></marker><marker id=\"headBad\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"var(--bad)\" stroke=\"none\"/></marker></defs><g id=\"visitor\"><circle cx=\"80\" cy=\"190\" r=\"28\" stroke-width=\"3\"/><path d=\"M32 290 Q32 230 80 230 Q128 230 128 290 Z\" stroke-width=\"3\"/><text x=\"80\" y=\"328\" text-anchor=\"middle\" font-size=\"26\">one visitor</text></g><g id=\"api\"><rect x=\"610\" y=\"190\" width=\"190\" height=\"120\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"705\" y=\"260\" text-anchor=\"middle\" font-size=\"28\">orders API</text></g><g id=\"direct\"><path d=\"M144 256 H602\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/></g><g id=\"db\"><rect x=\"1000\" y=\"190\" width=\"180\" height=\"120\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"1090\" y=\"246\" text-anchor=\"middle\" font-size=\"28\">orders</text><text x=\"1090\" y=\"280\" text-anchor=\"middle\" font-size=\"24\" fill=\"var(--muted)\">saved</text></g><g id=\"save\"><path d=\"M800 250 H992\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/></g><g id=\"flood\"><rect x=\"196\" y=\"150\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"248\" y=\"196\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"300\" y=\"150\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"352\" y=\"196\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"404\" y=\"150\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"456\" y=\"196\" width=\"34\" height=\"28\" class=\"tone-bad\"/><rect x=\"508\" y=\"150\" width=\"34\" height=\"28\" class=\"tone-bad\"/></g><g id=\"limiter\"><rect x=\"330\" y=\"190\" width=\"160\" height=\"120\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"410\" y=\"260\" text-anchor=\"middle\" font-size=\"28\">limiter</text></g><g id=\"in\"><path d=\"M144 256 H322\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/></g><g id=\"through\"><path d=\"M490 250 H602\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/></g><g id=\"redis\"><rect x=\"320\" y=\"20\" width=\"180\" height=\"100\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"410\" y=\"66\" text-anchor=\"middle\" font-size=\"28\">Redis</text><text id=\"count\" x=\"410\" y=\"100\" text-anchor=\"middle\" font-size=\"24\" fill=\"var(--muted)\">0 of 20</text></g><line id=\"ask\" x1=\"410\" y1=\"124\" x2=\"410\" y2=\"186\" stroke=\"var(--text)\" stroke-width=\"3\"/><g id=\"refused\"><path d=\"M400 316 Q330 450 120 350\" fill=\"none\" stroke=\"var(--bad)\" stroke-width=\"3\" marker-end=\"url(#headBad)\"/><text x=\"290\" y=\"446\" font-size=\"26\" class=\"fill-bad\">429, try again in 60 s</text></g><g id=\"prices\"><rect x=\"620\" y=\"410\" width=\"170\" height=\"90\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"705\" y=\"465\" text-anchor=\"middle\" font-size=\"28\">price list</text></g><line id=\"lookup\" x1=\"705\" y1=\"314\" x2=\"705\" y2=\"406\" stroke=\"var(--text)\" stroke-width=\"3\"/><g id=\"queue\"><rect x=\"1000\" y=\"20\" width=\"180\" height=\"100\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"1090\" y=\"80\" text-anchor=\"middle\" font-size=\"28\">event queue</text></g><g id=\"announce\"><path d=\"M760 186 Q820 70 992 70\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/></g></svg>"
+  },
   "brief": {
     "why": {
       "text": "One visitor could flood POST /orders and take the API down, so each IP is limited to 20 orders a minute, counted in Redis so every server shares the count.",
@@ -111,445 +118,192 @@
   },
   "scenes": [
     {
-      "type": "text",
+      "type": "svg",
+      "picture": "orders",
       "chapter": "Why this change",
-      "kicker": "Rate limiting for the Orders API",
-      "narration": "This change does three things to the orders API. It stops one visitor from flooding the API with requests. It prices each order with real prices. And it announces every new order to other services. There are no tests, so the code needs a careful read.",
-      "headline": "Add Redis-backed rate limiting to POST /orders and publish order.created events.",
-      "risk": "medium",
-      "items": [
-        "A Redis outage now **fails every order request**, because the limiter has no fallback",
-        "`publish` runs after the insert, so a queue outage returns an error for an order that was saved",
-        "No tests cover the limiter, the pricing lookup, or the new event"
-      ],
-      "diffstat": true,
       "answers": [
         "why"
+      ],
+      "title": "One visitor can flood the orders API",
+      "hidden": [
+        "api",
+        "direct",
+        "db",
+        "save",
+        "flood",
+        "limiter",
+        "in",
+        "through",
+        "redis",
+        "ask",
+        "refused",
+        "prices",
+        "lookup",
+        "queue",
+        "announce"
+      ],
+      "labels": {
+        "direct": "each order",
+        "save": "saved",
+        "flood": "hundreds"
+      },
+      "narration": "Here is one visitor to a shop.",
+      "steps": [
+        {
+          "show": [
+            "direct",
+            "api"
+          ],
+          "focus": [
+            "direct",
+            "api"
+          ],
+          "say": "Each order they send goes to the orders API."
+        },
+        {
+          "show": [
+            "save",
+            "db"
+          ],
+          "focus": [
+            "save",
+            "db"
+          ],
+          "say": "It is saved there."
+        },
+        {
+          "show": [
+            "flood"
+          ],
+          "focus": "flood",
+          "say": "But nothing stops them from sending hundreds in a minute.",
+          "draw": [
+            {
+              "write": "all of them get in",
+              "near": "flood",
+              "side": "above",
+              "tone": "bad",
+              "when": "hundreds"
+            }
+          ]
+        }
       ]
     },
     {
-      "type": "graph",
-      "chapter": "Where it fits",
-      "layout": "TB",
-      "narration": "Here are the parts involved. The new piece is a rate limiter, which caps how many requests one visitor can send.",
-      "nodes": [
-        {
-          "id": "client",
-          "label": "Client",
-          "icon": "monitor",
-          "caption": "client"
-        },
-        {
-          "id": "api",
-          "label": "Express API",
-          "icon": "server",
-          "caption": "service",
-          "change": "modified"
-        },
-        {
-          "id": "redis",
-          "label": "Redis",
-          "icon": "database",
-          "caption": "datastore"
-        },
-        {
-          "id": "orders",
-          "label": "Orders service",
-          "icon": "server",
-          "caption": "service",
-          "change": "modified"
-        },
-        {
-          "id": "pricing",
-          "label": "Pricing",
-          "icon": "server",
-          "caption": "service"
-        },
-        {
-          "id": "pg",
-          "label": "Orders DB",
-          "icon": "database",
-          "caption": "datastore"
-        },
-        {
-          "id": "events",
-          "label": "Event queue",
-          "icon": "layers",
-          "caption": "queue",
-          "change": "added"
-        }
+      "type": "svg",
+      "picture": "orders",
+      "chapter": "The idea",
+      "answers": [
+        "approach"
       ],
-      "edges": [
-        {
-          "from": "client",
-          "to": "api",
-          "label": "POST /orders"
-        },
-        {
-          "from": "api",
-          "to": "redis",
-          "label": "INCR rl:ip",
-          "change": "added"
-        },
-        {
-          "from": "api",
-          "to": "orders"
-        },
-        {
-          "from": "orders",
-          "to": "pricing",
-          "label": "priceFor",
-          "change": "added"
-        },
-        {
-          "from": "orders",
-          "to": "pg",
-          "label": "insert"
-        },
-        {
-          "from": "api",
-          "to": "events",
-          "label": "order.created",
-          "change": "added"
-        }
-      ],
+      "title": "A limiter counts each order first",
+      "labels": {
+        "in": "every order",
+        "ask": "asks",
+        "redis": "shared counter",
+        "through": "goes on"
+      },
+      "narration": "This change puts a limiter in the way.",
       "steps": [
         {
+          "hide": [
+            "flood",
+            "direct"
+          ],
+          "show": [
+            "in",
+            "limiter"
+          ],
           "focus": [
-            "api->redis",
+            "in",
+            "limiter"
+          ],
+          "say": "Every order now meets the limiter first."
+        },
+        {
+          "show": [
+            "ask",
             "redis"
           ],
-          "say": "The limiter keeps its counts in Redis, a shared in-memory store, so every server sees the same numbers."
+          "focus": [
+            "ask",
+            "redis"
+          ],
+          "say": "It keeps the count in Redis, so every server shares one number."
+        },
+        {
+          "show": [
+            "through"
+          ],
+          "set": {
+            "count": "1 of 20"
+          },
+          "focus": [
+            "through",
+            "count"
+          ],
+          "say": "The first order counts as one, and goes through."
         },
         {
           "focus": "redis",
-          "mark": "arrow",
-          "note": "no fallback",
-          "say": "The limiter does not handle a Redis outage. If Redis is down, the limiter fails, and so does every order."
-        },
-        {
-          "focus": [
-            "api->orders",
-            "orders",
-            "pricing",
-            "pg"
-          ],
-          "say": "The orders service, the code that saves orders, now asks the pricing module for prices before it writes to the database."
-        },
-        {
-          "focus": [
-            "api->events",
-            "events"
-          ],
-          "say": "The event queue is also new. Other services read the queue to learn about new orders."
-        }
-      ],
-      "answers": [
-        "approach"
-      ]
-    },
-    {
-      "type": "sequence",
-      "chapter": "Who calls whom",
-      "title": "POST /orders",
-      "narration": "Here is the order of calls for one order request.",
-      "participants": [
-        {
-          "id": "client",
-          "label": "Client",
-          "icon": "monitor",
-          "caption": "client"
-        },
-        {
-          "id": "api",
-          "label": "Express API",
-          "icon": "server",
-          "caption": "service",
-          "change": "modified"
-        },
-        {
-          "id": "redis",
-          "label": "Redis",
-          "icon": "database",
-          "caption": "datastore"
-        },
-        {
-          "id": "orders",
-          "label": "createOrder",
-          "icon": "server",
-          "caption": "service",
-          "change": "modified"
-        },
-        {
-          "id": "queue",
-          "label": "Event queue",
-          "icon": "layers",
-          "caption": "queue",
-          "change": "added"
-        }
-      ],
-      "messages": [
-        {
-          "from": "client",
-          "to": "api",
-          "label": "POST /orders"
-        },
-        {
-          "from": "api",
-          "to": "redis",
-          "label": "INCR rl:ip:window",
-          "change": "added"
-        },
-        {
-          "from": "redis",
-          "to": "api",
-          "label": "count",
-          "kind": "return",
-          "change": "added"
-        },
-        {
-          "from": "api",
-          "to": "orders",
-          "label": "createOrder(body)"
-        },
-        {
-          "from": "orders",
-          "to": "orders",
-          "label": "price items",
-          "note": "priceFor per SKU, in parallel",
-          "change": "added"
-        },
-        {
-          "from": "orders",
-          "to": "api",
-          "label": "order",
-          "kind": "return"
-        },
-        {
-          "from": "api",
-          "to": "queue",
-          "label": "order.created",
-          "kind": "async",
-          "change": "added"
-        },
-        {
-          "from": "api",
-          "to": "client",
-          "label": "201 Created",
-          "kind": "return"
-        }
-      ],
-      "steps": [
-        {
-          "focus": "0-2",
-          "say": "The request reaches the rate limiter first. The limiter asks Redis to add one to this visitor's count."
-        },
-        {
-          "focus": "3-5",
-          "say": "Then the orders service gets the prices and saves the order."
-        },
-        {
-          "focus": "6-7",
-          "say": "After the save, the API puts an order created message on the queue. The API waits until the queue accepts the message, not until another service acts on it. Then the API answers the client."
+          "say": "After a minute the count is thrown away, and starts again.",
+          "draw": [
+            {
+              "write": "gone after 60 s",
+              "near": "redis",
+              "side": "right",
+              "when": "thrown away"
+            }
+          ]
         }
       ]
     },
     {
-      "type": "flow",
-      "chapter": "A request, step by step",
-      "title": "POST /orders",
-      "narration": "Now follow the data. The client sends a user and a list of items. The limiter turns the visitor's IP address into a count of requests this minute. The saved order comes back with a total and a pending status. The message to the queue carries only the order's id and total.",
-      "steps": [
-        {
-          "actor": "Client",
-          "action": "Sends the order",
-          "payload": "{ \"userId\": \"u_42\", \"items\": [{ \"sku\": \"tea\", \"qty\": 2 }] }"
-        },
-        {
-          "actor": "rateLimit",
-          "action": "Counts the request in Redis",
-          "code": {
-            "hunk": "h2",
-            "lines": "12-14",
-            "light": "12"
-          }
-        },
-        {
-          "actor": "createOrder",
-          "action": "Prices items and inserts",
-          "payload": "{ \"id\": \"o_9f\", \"total\": 8.4, \"status\": \"pending\" }"
-        },
-        {
-          "actor": "publish",
-          "action": "Emits order.created",
-          "payload": "{ \"orderId\": \"o_9f\", \"total\": 8.4 }"
-        },
-        {
-          "actor": "API",
-          "action": "Responds 201 Created"
-        }
-      ]
-    },
-    {
-      "type": "compare",
+      "type": "svg",
+      "picture": "orders",
       "chapter": "One case",
       "answers": [
         "case"
       ],
-      "title": "The 21st request, and a two-tea order",
-      "sides": [
-        {
-          "title": "Before"
-        },
-        {
-          "title": "After"
-        }
-      ],
-      "narration": "Take one visitor who sends twenty-one orders in a minute. Before, every one of them was saved. Now the twenty-first is refused with a too many requests error, and a header says to wait sixty seconds. Take an order of two teas as well. Before, each item cost ten, so the total was twenty. Now the total comes from the pricing module.",
-      "rows": [
-        {
-          "label": "21st request in a minute",
-          "cells": [
-            "Saved like the rest",
-            {
-              "hunk": "h2",
-              "side": "new",
-              "lines": "16"
-            }
-          ],
-          "verdict": [
-            "bad",
-            "good"
-          ]
-        },
-        {
-          "label": "Total for two teas",
-          "cells": [
-            "20, ten for each item",
-            "8.4, each price from the pricing module"
-          ]
-        },
-        {
-          "label": "An order with no items",
-          "cells": [
-            "Saved, with a total of 0",
-            "Refused, with `empty order`"
-          ],
-          "verdict": [
-            "bad",
-            "good"
-          ]
-        }
-      ]
-    },
-    {
-      "type": "er",
-      "chapter": "Data model",
-      "title": "orders",
-      "narration": "The orders table changes in two ways.",
-      "entities": [
-        {
-          "id": "users",
-          "name": "users",
-          "fields": [
-            {
-              "name": "id",
-              "type": "uuid",
-              "pk": true
-            },
-            {
-              "name": "email",
-              "type": "text"
-            }
-          ]
-        },
-        {
-          "id": "orders",
-          "name": "orders",
-          "change": "modified",
-          "fields": [
-            {
-              "name": "id",
-              "type": "uuid",
-              "pk": true
-            },
-            {
-              "name": "user_id",
-              "type": "uuid",
-              "fk": true
-            },
-            {
-              "name": "total",
-              "type": "numeric"
-            },
-            {
-              "name": "status",
-              "type": "text",
-              "change": "added"
-            }
-          ]
-        },
-        {
-          "id": "items",
-          "name": "order_items",
-          "fields": [
-            {
-              "name": "order_id",
-              "type": "uuid",
-              "fk": true
-            },
-            {
-              "name": "sku",
-              "type": "text"
-            },
-            {
-              "name": "qty",
-              "type": "int"
-            }
-          ]
-        }
-      ],
-      "relations": [
-        {
-          "from": "users",
-          "to": "orders",
-          "cardinality": "one-to-many",
-          "label": "places"
-        },
-        {
-          "from": "orders",
-          "to": "items",
-          "cardinality": "one-to-many",
-          "label": "contains"
-        }
-      ],
+      "title": "Order twenty-one is turned away",
+      "labels": {
+        "refused": "turned away",
+        "count": "twentieth"
+      },
+      "narration": "Now follow one busy minute.",
       "steps": [
         {
-          "focus": "orders.status",
-          "say": "The orders table gets a new status column. Every new order starts as pending."
-        },
-        {
-          "focus": "orders.total",
-          "say": "The order total now comes from the pricing module, not from what the client sent."
-        },
-        {
+          "set": {
+            "count": "20 of 20"
+          },
           "focus": [
-            "users->orders",
-            "orders->items"
+            "count",
+            "through"
           ],
-          "say": "Each order still belongs to one user, and still has many items."
+          "say": "The twentieth order still goes through."
+        },
+        {
+          "set": {
+            "count": "21 of 20"
+          },
+          "tint": {
+            "count": "bad",
+            "through": "dim"
+          },
+          "focus": "count",
+          "say": "The twenty-first is one too many."
+        },
+        {
+          "trace": [
+            "refused"
+          ],
+          "show": [
+            "refused"
+          ],
+          "focus": "refused",
+          "say": "It is turned away, and told to try again in a minute. Before, it was saved like the rest."
         }
       ]
-    },
-    {
-      "type": "files",
-      "chapter": "The parts",
-      "answers": [
-        "parts"
-      ],
-      "title": "Four parts, two that matter",
-      "narration": "The change falls into four parts. The limiter and the real prices are the core, and they change how the API behaves. The order event is something they lean on. The old throttle and the docs line are routine, so a reviewer can skim them.",
-      "parts": "brief"
     },
     {
       "type": "code",
@@ -580,9 +334,101 @@
       ]
     },
     {
+      "type": "svg",
+      "picture": "orders",
+      "chapter": "Real prices",
+      "answers": [
+        "case"
+      ],
+      "title": "Two teas cost what tea costs",
+      "hidden": [
+        "direct",
+        "flood",
+        "refused",
+        "prices",
+        "lookup",
+        "queue",
+        "announce"
+      ],
+      "labels": {
+        "prices": "price list",
+        "lookup": "looks up",
+        "announce": "tells",
+        "queue": "event queue"
+      },
+      "narration": "The orders API changes too.",
+      "steps": [
+        {
+          "focus": "api",
+          "say": "It used to price everything at ten, so two teas came to twenty.",
+          "draw": [
+            {
+              "write": "2 teas = 20",
+              "at": [
+                0.72,
+                0.7
+              ],
+              "id": "old",
+              "tone": "bad",
+              "when": "two teas"
+            }
+          ]
+        },
+        {
+          "show": [
+            "lookup",
+            "prices"
+          ],
+          "focus": [
+            "lookup",
+            "prices"
+          ],
+          "say": "Now it looks up each price in the price list."
+        },
+        {
+          "focus": "prices",
+          "say": "The same two teas come to eight forty.",
+          "draw": [
+            {
+              "strike": "old",
+              "tone": "bad",
+              "when": "same"
+            },
+            {
+              "write": "2 teas = 8.40",
+              "at": [
+                0.72,
+                0.82
+              ],
+              "tone": "good",
+              "when": "eight forty"
+            }
+          ]
+        },
+        {
+          "show": [
+            "announce",
+            "queue"
+          ],
+          "focus": [
+            "announce",
+            "queue"
+          ],
+          "say": "And once an order is saved, it tells the event queue."
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "chapter": "Real prices",
+      "narration": "The order total used to price every item at ten. Now the orders service asks the pricing module for each item's real price. The service looks up all the prices at once, instead of one after another. An order with no items is refused before anything is saved.",
+      "hunkId": "h6",
+      "calloutText": "Pricing lookups run in parallel with Promise.all."
+    },
+    {
       "type": "code",
       "chapter": "Wiring it in",
-      "narration": "The API puts the rate limiter in front of the orders route, the address clients send new orders to. The API also announces each order after the order is saved.",
+      "narration": "The API puts the limiter in front of the orders route.",
       "hunkId": "h3",
       "steps": [
         {
@@ -601,16 +447,19 @@
       "view": "morph"
     },
     {
-      "type": "code",
-      "chapter": "Real prices",
-      "narration": "The order total used to price every item at ten. Now the orders service asks the pricing module for each item's real price. The service looks up all the prices at once, instead of one after another. An order with no items is refused before anything is saved.",
-      "hunkId": "h6",
-      "calloutText": "Pricing lookups run in parallel with Promise.all."
+      "type": "files",
+      "chapter": "The parts",
+      "answers": [
+        "parts"
+      ],
+      "title": "Four parts, two that matter",
+      "narration": "The change falls into four parts. The limiter and the real prices are the core, and they change how the API behaves. The order event is something they lean on. The old throttle and the docs line are routine, so a reviewer can skim them.",
+      "parts": "brief"
     },
     {
       "type": "tests",
       "chapter": "What is tested",
-      "title": "Test coverage",
+      "title": "Nothing tests this change yet",
       "subject": "rateLimit, createOrder and the orders route",
       "narration": "This change adds no tests. Nothing checks that a visitor's requests after the first twenty in a minute are refused. Nothing checks what happens when Redis or the queue is down. And nothing checks that an empty order is refused.",
       "when": "When this happens…",
@@ -642,6 +491,62 @@
       "tests": [],
       "answers": [
         "proof"
+      ]
+    },
+    {
+      "type": "svg",
+      "picture": "orders",
+      "chapter": "What could break",
+      "answers": [
+        "check"
+      ],
+      "title": "If Redis is down, every order fails",
+      "hidden": [
+        "direct",
+        "flood",
+        "refused",
+        "prices",
+        "lookup",
+        "queue",
+        "announce"
+      ],
+      "labels": {
+        "redis": "Redis",
+        "through": "nothing gets through"
+      },
+      "narration": "One thing to look at closely is the counter.",
+      "steps": [
+        {
+          "focus": "redis",
+          "tint": {
+            "redis": "bad"
+          },
+          "say": "Suppose Redis goes down.",
+          "draw": [
+            {
+              "cross": "redis",
+              "tone": "bad",
+              "when": "goes down"
+            }
+          ]
+        },
+        {
+          "focus": [
+            "limiter",
+            "through"
+          ],
+          "tint": {
+            "through": "bad"
+          },
+          "say": "The limiter has no other way to count, so nothing gets through.",
+          "draw": [
+            {
+              "cross": "through",
+              "tone": "bad",
+              "when": "nothing"
+            }
+          ]
+        }
       ]
     },
     {

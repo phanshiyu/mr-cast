@@ -1,5 +1,14 @@
 # pictures, and making a video easy to follow
 
+Every video is drawn this way unless the user asks for slides: a branch, an explanation, a quick video and a pre-read. To draw it step by step:
+
+1. Put the picture in the storyboard's `pictures`, each part in its own `<g id>`.
+2. List every part but the first in the scene's `hidden`.
+3. Have each step `show` the one part its `say` names, so it is drawn stroke by stroke as it is said.
+4. Write labels, crosses and corrections on with [ink](ink.md), on the words that say them.
+
+`{{MR_CAST}}/examples/demo/storyboard.json` draws a branch this way, beside its real code.
+
 A viewer follows a video that keeps one picture in front of them and changes it a little at a time, as someone explaining at a whiteboard would:
 
 - **One picture that comes back.** Find the one drawing the explanation hangs on, such as a row of byte cells, a request's path or a queue. Name it in the storyboard's `pictures` and draw it with svg scenes' `"picture"`. Scenes in a row on the same picture do not cut: the picture stays still while the title changes, and each scene starts as the one before ended. Use other scene types for what the picture cannot show, then come back to it.
@@ -9,7 +18,7 @@ A viewer follows a video that keeps one picture in front of them and changes it 
 - **Real things, briefly.** The actual command, error or output, a few lines at a time, where it comes up.
 - **Honest sketches.** A diagram that is not real data gets `"illustrative": true`.
 - **End on the opening picture, fixed.** Draw the picture you started with once more, now showing what the fix changes.
-- **Drawn by hand.** An explanation is drawn by hand on a dark board: titles lettered on in orange, green for what is normal and orange for the problem, svg pictures drawn on line by line. On the board every scene is an svg on the picture, except real commands and code, which keep their terminal and code scenes: a point is a label written on with ink as it is said, rows a handwritten list, a number a bar drawn on. A chart, table, text or sequence scene there is a slide in the middle of a drawing; `validate` warns about one. `"look": "plain"` on the storyboard turns the board off; a video of a branch is plain unless it sets `"look": "board"`.
+- **Drawn by hand.** Every video, of a branch too, is drawn by hand on a dark board: titles lettered on in orange, green for what is normal and orange for the problem, svg pictures drawn on line by line. On the board every scene is an svg on the picture, except real commands and code, which keep their terminal and code scenes, and a branch's files, tests, reading and review scenes: a point is a label written on with ink as it is said, rows a handwritten list, a number a bar drawn on. A chart, table, text or sequence scene there is a slide in the middle of a drawing; `validate` warns about one. `"look": "plain"` on the storyboard turns the board off; use it only when the user asks for a plain look.
 - **A beat after each reveal.** One or two short sentences per step, then let the drawing land before the next.
 
 ## Example

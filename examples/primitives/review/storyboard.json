@@ -1,6 +1,7 @@
 {
   "title": "Cursor pages for the events list",
   "subtitle": "A review: how the new paging works, and what looks wrong",
+  "look": "plain",
   "findings": [
     { "id": "tied-timestamps", "severity": "bug", "file": "src/events/list.ts", "line": 7, "claim": "Events that share a timestamp across a page edge are **skipped**", "evidence": "The next page asks for created_at < cursor, so a second event with the cursor's exact timestamp is never returned; two events inserted in one transaction share now()." },
     { "id": "limit-nan", "severity": "bug", "file": "src/events/routes.ts", "line": 4, "claim": "Without `?limit`, the limit is `NaN` and the query fails", "evidence": "Number(undefined) is NaN, which is passed explicitly, so the default of 50 never applies and Postgres rejects LIMIT NaN." },

@@ -1,6 +1,7 @@
 {
   "title": "Order lifecycle overhaul",
   "subtitle": "Scene gallery: files, state, table, chart, timeline, Mermaid and tests scenes",
+  "look": "plain",
   "scenes": [
     {
       "type": "text",
