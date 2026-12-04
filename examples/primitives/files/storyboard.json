@@ -1,6 +1,7 @@
 {
   "title": "Load the settings in one place",
   "subtitle": "One checked config object instead of reading the environment everywhere",
+  "look": "plain",
   "skipped": [
     {
       "hunkId": "h1",

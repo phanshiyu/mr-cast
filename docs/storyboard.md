@@ -41,8 +41,8 @@ A `tests` scene written before 0.27, with `cases` and `gaps`, still validates an
 
 Each storyboard under `examples/` passes `mr-cast validate`, and CI checks it.
 
-- `examples/demo/` is a rate limit change, written as a branch video should be: a `brief`, scenes that say which questions they `answers`, a compare with real lines, a flow stop with real code, files by parts and a reading scene of the check list. `scripts/demo.sh <dir>` creates the git repository it describes. Its `map.json` is what `mr-cast extract main --description description.md` wrote there, with the description's path made relative and the commit's short sha as that run made it, so the sha differs in a repository you create yourself.
-- `examples/demo-simple/` tells the same change line by line.
+- `examples/demo/` is a rate limit change, written as a branch video should be: a `brief`, scenes that say which questions they `answers`, one picture drawn step by step, the real code, files by parts and a reading scene of the check list. `scripts/demo.sh <dir>` creates the git repository it describes. Its `map.json` is what `mr-cast extract main --description description.md` wrote there, with the description's path made relative and the commit's short sha as that run made it, so the sha differs in a repository you create yourself.
+- `examples/demo-simple/` tells the same change line by line, as slides (`"look": "plain"`).
 - `examples/primitives/<type>/` holds a short demo of each scene type.
 - `examples/algorithms/`, `examples/architecture/` and `examples/explain/` hold eleven worked explanations with real numbers: quicksort, binary search, merge sort, Dijkstra, hash tables, YouTube, React, OAuth, H3, Bitcoin and GPT. Each has a `generate.mjs` that computes its numbers and writes its storyboard; run it with `node`.
 - The [gallery](gallery.md) shows a still of each worked example and each scene type, with its storyboard and its video.

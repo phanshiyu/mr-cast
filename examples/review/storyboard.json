@@ -1,6 +1,13 @@
 {
   "title": "Password reset tokens",
   "subtitle": "feature/password-reset",
+  "tones": {
+    "good": "what the branch adds",
+    "bad": "what looks wrong"
+  },
+  "pictures": {
+    "reset": "<svg viewBox=\"0 0 1200 520\"><defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"var(--text)\" stroke=\"none\"/></marker></defs><g id=\"user\"><circle cx=\"100\" cy=\"180\" r=\"28\" stroke-width=\"3\"/><path d=\"M52 280 Q52 220 100 220 Q148 220 148 280 Z\" stroke-width=\"3\"/><text x=\"100\" y=\"318\" text-anchor=\"middle\" font-size=\"26\">user</text></g><g id=\"site\"><rect x=\"560\" y=\"160\" width=\"200\" height=\"130\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"660\" y=\"235\" text-anchor=\"middle\" font-size=\"28\">the site</text></g><g id=\"forgot\"><path d=\"M170 190 H550\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/><text x=\"360\" y=\"172\" text-anchor=\"middle\" font-size=\"26\">forgot my password</text></g><g id=\"tokens\"><rect x=\"960\" y=\"160\" width=\"200\" height=\"130\" rx=\"10\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\"/><text x=\"1060\" y=\"235\" text-anchor=\"middle\" font-size=\"28\">saved links</text></g><g id=\"store\"><path d=\"M762 225 H950\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/><text x=\"856\" y=\"208\" text-anchor=\"middle\" font-size=\"26\">keeps it</text></g><g id=\"mail\"><path d=\"M550 270 H172\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/><text x=\"360\" y=\"306\" text-anchor=\"middle\" font-size=\"26\">a link by email</text></g><g id=\"redeem\"><path d=\"M120 336 Q340 500 620 300\" fill=\"none\" stroke=\"var(--text)\" stroke-width=\"3\" marker-end=\"url(#head)\"/><text x=\"330\" y=\"470\" text-anchor=\"middle\" font-size=\"26\">the link, and a new password</text></g></svg>"
+  },
   "findings": [
     {
       "id": "token-reused",
@@ -29,147 +36,90 @@
   ],
   "scenes": [
     {
-      "type": "text",
+      "type": "svg",
+      "picture": "reset",
       "chapter": "Overview",
-      "kicker": "Password reset tokens",
-      "narration": "Users who forget their password can now reset it. The service mails a one time token that is good for fifteen minutes, and the token lets the user set a new password.",
-      "headline": "Reset a forgotten password with a one-time token",
-      "risk": "high",
-      "items": [
-        "A used token must stop working",
-        "The token is a secret: nothing may log it",
-        "A weak new password is refused"
+      "title": "A forgotten password, reset by email",
+      "hidden": [
+        "forgot",
+        "site",
+        "mail",
+        "tokens",
+        "store",
+        "redeem"
       ],
-      "diffstat": true
-    },
-    {
-      "type": "files",
-      "chapter": "Files",
-      "narration": "Two new modules hold the logic. The routes file adds two addresses the app can call. One new test file covers the normal reset and two refusals.",
-      "notes": {
-        "src/reset.js": "create and redeem tokens",
-        "src/password.js": "password rules",
-        "src/routes.js": "two new endpoints"
-      }
-    },
-    {
-      "type": "sequence",
-      "chapter": "Reset flow",
-      "narration": "A reset takes two requests. The first asks for a token, and the second uses it.",
-      "participants": [
-        {
-          "id": "user",
-          "label": "User",
-          "icon": "user",
-          "caption": "browser"
-        },
-        {
-          "id": "routes",
-          "label": "routes.js",
-          "icon": "server",
-          "caption": "handler",
-          "change": "modified"
-        },
-        {
-          "id": "reset",
-          "label": "reset.js",
-          "icon": "key-round",
-          "caption": "tokens",
-          "change": "added"
-        },
-        {
-          "id": "db",
-          "label": "db",
-          "icon": "database",
-          "caption": "store"
-        }
-      ],
-      "messages": [
-        {
-          "from": "user",
-          "to": "routes",
-          "label": "POST /reset/request"
-        },
-        {
-          "from": "routes",
-          "to": "reset",
-          "label": "createResetToken"
-        },
-        {
-          "from": "reset",
-          "to": "db",
-          "label": "insert token, expiry"
-        },
-        {
-          "from": "routes",
-          "to": "user",
-          "label": "email with link",
-          "kind": "async"
-        },
-        {
-          "from": "user",
-          "to": "routes",
-          "label": "POST /reset/confirm"
-        },
-        {
-          "from": "routes",
-          "to": "reset",
-          "label": "redeemResetToken"
-        },
-        {
-          "from": "reset",
-          "to": "db",
-          "label": "set password, retire token"
-        },
-        {
-          "from": "routes",
-          "to": "user",
-          "label": "204 No Content",
-          "kind": "return"
-        }
-      ],
+      "labels": {
+        "forgot": "forgotten",
+        "mail": "mails",
+        "store": "keeps a copy",
+        "tokens": "copy"
+      },
+      "narration": "Someone has forgotten their password.",
       "steps": [
         {
-          "focus": "0-3",
-          "say": "First the user asks for a reset. The handler creates a token, stores it with its expiry, and mails a link."
+          "show": [
+            "forgot",
+            "site"
+          ],
+          "focus": [
+            "forgot",
+            "site"
+          ],
+          "say": "They tell the site."
         },
         {
-          "focus": "4-7",
-          "say": "Then the link sends the token with a new password. The token is checked, the password is set, and the token should be thrown away."
+          "show": [
+            "store",
+            "tokens"
+          ],
+          "focus": [
+            "store",
+            "tokens"
+          ],
+          "say": "The site makes a secret link, and keeps a copy."
+        },
+        {
+          "show": [
+            "mail"
+          ],
+          "focus": "mail",
+          "say": "Then it mails them the link."
         }
       ]
     },
     {
-      "type": "state",
-      "chapter": "Token lifecycle",
-      "narration": "A reset token has three states. A token starts as issued, and ends either used or expired. Neither end lets the token work again.",
-      "initial": "issued",
-      "states": [
+      "type": "svg",
+      "picture": "reset",
+      "chapter": "Reset flow",
+      "title": "The link should work only once",
+      "labels": {
+        "redeem": "new password",
+        "tokens": "copy"
+      },
+      "narration": "The link is good for fifteen minutes.",
+      "steps": [
         {
-          "id": "issued",
-          "label": "Issued"
+          "show": [
+            "redeem"
+          ],
+          "focus": "redeem",
+          "say": "They send it back with a new password."
         },
         {
-          "id": "redeemed",
-          "label": "Redeemed",
-          "final": true
-        },
-        {
-          "id": "expired",
-          "label": "Expired",
-          "final": true
-        }
-      ],
-      "transitions": [
-        {
-          "from": "issued",
-          "to": "redeemed",
-          "label": "redeem"
-        },
-        {
-          "from": "issued",
-          "to": "expired",
-          "label": "15 minutes pass"
+          "focus": "tokens",
+          "say": "Then the copy should be crossed out, so the link never works again.",
+          "draw": [
+            {
+              "cross": "tokens",
+              "when": "crossed out"
+            },
+            {
+              "write": "used once, then gone",
+              "near": "tokens",
+              "side": "below",
+              "when": "never works"
+            }
+          ]
         }
       ]
     },
@@ -280,6 +230,43 @@
       "gaps": [
         "Redeeming the same token twice",
         "The mailer failing after the token is stored"
+      ]
+    },
+    {
+      "type": "svg",
+      "picture": "reset",
+      "chapter": "The bug",
+      "title": "Today a used link still works",
+      "hidden": [
+        "forgot",
+        "mail"
+      ],
+      "labels": {
+        "tokens": "copy",
+        "redeem": "same link"
+      },
+      "narration": "Back to the drawing.",
+      "steps": [
+        {
+          "focus": "tokens",
+          "say": "The copy is never removed.",
+          "draw": [
+            {
+              "write": "still here",
+              "near": "tokens",
+              "side": "below",
+              "tone": "bad",
+              "when": "never removed"
+            }
+          ]
+        },
+        {
+          "focus": "redeem",
+          "tint": {
+            "redeem": "bad"
+          },
+          "say": "So the same link can change the password again."
+        }
       ]
     },
     {

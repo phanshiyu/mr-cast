@@ -180,6 +180,15 @@ test('a case with a before and an after must be on screen in both states in a sc
     }),
     [],
   );
+  const inked = (draw) => ({
+    type: 'svg',
+    narration: 'Drawn.',
+    svg: '<svg viewBox="0 0 900 400"><rect id="a" x="40" y="40" width="200" height="90"/></svg>',
+    steps: [{ focus: 'a', say: 'Now it is refused.', draw }],
+  });
+  const was = { write: 'accepted', at: [0.5, 0.2], id: 'was' };
+  assert.deepEqual(await caseWarnings(inked([was, { strike: 'was' }, { write: 'refused', at: [0.5, 0.4] }])), []);
+  assert.equal((await caseWarnings(inked([was]))).length, 1);
   assert.equal(
     (await caseWarnings({ type: 'terminal', narration: 'Run.', entries: [{ command: 'run', output: 'ok' }] })).length,
     1,

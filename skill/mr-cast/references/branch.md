@@ -15,6 +15,8 @@ Give each decision its `source`: `"description"` or `"commit <sha>"` when the au
 
 ## What a scene can hold
 
+Draw `why`, `case` and `approach` on one picture with [svg scenes](pictures.md), step by step. For `case`, write the old outcome with ink, strike it out, and write the new one beside it. Code, files, tests and reading scenes show the real change. The other types below are for a user who asks for slides.
+
 - **compare** puts two states side by side. A cell can show real lines of a hunk, old or new: `{ "hunk": "h11", "side": "old", "lines": "4-6" }` (`old` numbers by the old file's lines and `new` by the new file's: old `4-6` against new `4-5` can be the same code before and after), up to 8 lines, each up to about 86 characters (fewer beside a row label or verdict marks; `validate` says how many). With `"mode": "options"` it is a decision beside the way not taken.
 - **A case from a test** uses the test's own settings, which are often not the code's: a test may set a limit of three attempts and a delay of two seconds where the code's defaults are 8 attempts and a 5 second base. Read the defaults in the code (the config, the constants) and have the video name which numbers are the test's and which are the defaults; never present a test's numbers as how the code behaves.
 - **tests** is a grid of situations against outcomes, with the named tests that check each and the gaps nothing checks.

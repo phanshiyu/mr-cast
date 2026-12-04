@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+**Every video is drawn by hand, step by step.** A video of a branch is now drawn like an explanation: one picture that appears stroke by stroke as the voice explains it, beside the real code, files and tests. You no longer have to ask for it. Ask for slides or a plain look, or set `"look": "plain"`, to turn it off. The branch, pre-read and review examples are redrawn (ADR 0054).
+
 ## 0.33.3
 
 Dependency updates. CI released this version because a package that ships with mr-cast changed.

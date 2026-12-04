@@ -294,9 +294,9 @@ test('a missing, skipped or wrongly drawn topic is warned about', async () => {
   const { errors, warnings } = await topicsOf([opening, sequence('orders'), sequence('logs')], p);
   assert.deepEqual(errors, []);
   assert.deepEqual(about(warnings), [
-    'scenes[1] is a sequence scene in "orders", which the viewer chose to see as "Before vs after"; draw it as a compare scene, or move this scene to another topic',
+    'scenes[1] is a sequence scene in "orders", which the viewer chose to see as "Before vs after"; draw it as an svg or a compare scene, or move this scene to another topic',
     'topic "limit": the viewer chose brief, and no scene has "topic": "limit"; add its scenes, or tag the scenes that show it',
-    'topic "orders": the viewer chose to see it as "Before vs after", and none of its scenes is a compare scene; add one',
+    'topic "orders": the viewer chose to see it as "Before vs after", and none of its scenes is an svg or a compare scene; add one',
     'topic "logs": the viewer chose to skip it, but scenes[2] show it',
   ]);
 });

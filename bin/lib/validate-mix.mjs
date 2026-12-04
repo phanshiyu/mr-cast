@@ -32,8 +32,9 @@ const named = (items) =>
 const fold = (text) => plainText(text).replace(/\s+/g, ' ').trim().toLowerCase();
 
 function checkRuns(scenes, warnings) {
+  // Svg scenes in a row are one drawing that grows, the way a video is drawn by default (ADR 54).
   for (const r of runsOf(scenes))
-    if (r.length >= RUN_MIN)
+    if (r.length >= RUN_MIN && r.type !== 'svg')
       warnings.push(
         `scenes[${r.from}] to scenes[${r.from + r.length - 1}]: ${r.length} ${r.type} scenes in a row; the viewer sees ${r.length} of the same kind without a change of view`,
       );
@@ -123,7 +124,8 @@ const hasText = (v) => isStr(v) || isObj(v);
  * a compare scene with a row whose two cells both hold something and differ; a code scene on a hunk with removed
  * and added lines (and, when the case cites hunks, on one of those) that does not type, since typing hides removed
  * lines; a table with a `{ before, after }` cell or a modified row; a tests scene with a test that says what a cell
- * `was`; a terminal with two entries that print output, such as a run before and a run after.
+ * `was`; a terminal with two entries that print output, such as a run before and a run after; a drawing whose pen
+ * strikes out the old and writes the new.
  */
 function showsBoth(s, hunks, cited) {
   switch (s.type) {
@@ -153,6 +155,10 @@ function showsBoth(s, hunks, cited) {
       return list(s.tests).some((t) => isStr(t?.was));
     case 'terminal':
       return list(s.entries).filter((e) => isStr(e?.output)).length >= 2;
+    case 'svg': {
+      const ink = list(s.steps).flatMap((step) => list(step?.draw));
+      return ink.some((item) => isObj(item) && 'strike' in item) && ink.some((item) => isStr(item?.write));
+    }
     default:
       return false;
   }
@@ -167,7 +173,7 @@ function checkCase(scenes, hunks, brief, warnings) {
   const cited = list(c.cite).filter(isStr);
   if (!telling.some((s) => showsBoth(s, hunks, cited)))
     warnings.push(
-      `case: a before and an after are written, but none of the ${plural(telling.length, 'scene')} marked for "case" (${telling.map((s) => s.type).join(', ')}) puts both on screen; the viewer hears the before and does not see it. A compare scene, a code scene on a cited hunk with removed and added lines, a table with before and after cells, a tests scene with "was" or a terminal with two runs puts both on screen`,
+      `case: a before and an after are written, but none of the ${plural(telling.length, 'scene')} marked for "case" (${telling.map((s) => s.type).join(', ')}) puts both on screen; the viewer hears the before and does not see it. A drawing whose ink strikes out the old and writes the new, a code scene on a cited hunk with removed and added lines, a terminal with two runs, a tests scene with "was", a compare scene or a table with before and after cells puts both on screen`,
     );
 }
 

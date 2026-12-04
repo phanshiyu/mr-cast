@@ -12,7 +12,7 @@ import { tintEntries } from '../../shared/storyboard-json.mjs';
 import { cueFrame, sceneSegments } from '../../shared/timing.mjs';
 
 /** Scene types the board keeps: the drawing, and the real commands and code a viewer may copy. */
-const DRAWN_ON_BOARD = ['svg', 'terminal', 'code'];
+const DRAWN_ON_BOARD = ['svg', 'terminal', 'code', 'files', 'tests', 'reading', 'review'];
 const MEANING_TONES = ['accent', 'good', 'bad', 'warn'];
 /** A title under this many words is a topic ("The ripple"), not a point ("Each carry waits for the one before"). */
 const TITLE_MIN_WORDS = 3;
@@ -105,27 +105,27 @@ function checkInkTime(s, p, warnings) {
   }
 }
 
-/** A longer explanation keeps one picture and ends on it. */
-function checkPictures(sb, explain, warnings) {
-  const drawn = sb.scenes.map((s) => (isObj(s) && typeof s.picture === 'string' ? s.picture : null));
-  const first = drawn.find(Boolean);
+/** A longer drawn video keeps one picture and ends on it. */
+function checkPictures(sb, drawn, warnings) {
+  const shown = sb.scenes.map((s) => (isObj(s) && typeof s.picture === 'string' ? s.picture : null));
+  const first = shown.find(Boolean);
   if (!first) {
-    if (explain && sb.scenes.length >= PICTURE_SCENES)
+    if (drawn && sb.scenes.length >= PICTURE_SCENES)
       warnings.push(
         `pictures: none; a video of ${sb.scenes.length} scenes is easier to follow around one picture that comes back, such as a row of bytes or a request's path; see references/pictures.md`,
       );
     return;
   }
-  if (!drawn.slice(-2).includes(first))
+  if (!shown.slice(-2).includes(first))
     warnings.push(
       `pictures: the video starts on "${first}" but does not come back to it; end on it once more, showing what the fix or the answer changes`,
     );
 }
 
-export function checkStyle(sb, { explain, drawnExplain = explain }, errors, warnings) {
+export function checkStyle(sb, { explain }, errors, warnings) {
   if (sb.look !== undefined && sb.look !== 'board' && sb.look !== 'plain')
     errors.push(`look: must be "board" or "plain", or left out for the default (got ${JSON.stringify(sb.look)})`);
-  const board = lookOf(sb, drawnExplain) === 'board';
+  const board = lookOf(sb) === 'board';
   const tones = sb.tones;
   let meant = null;
   if (tones !== undefined) {
@@ -155,11 +155,11 @@ export function checkStyle(sb, { explain, drawnExplain = explain }, errors, warn
       if (!meant && !firstTone) firstTone = `${p} ${at}`;
     }
   });
-  checkPictures(sb, explain, warnings);
+  checkPictures(sb, explain || board, warnings);
   const drawing = sb.scenes.some((s) => isObj(s) && s.type === 'svg') || sb.scenes.length >= PICTURE_SCENES;
   if (slides.length && drawing)
     warnings.push(
-      `look: on the board, scene${slides.length > 1 ? 's' : ''} ${slides.join(', ')} ${slides.length > 1 ? 'are slides' : 'is a slide'} in the middle of a drawing; draw ${slides.length > 1 ? 'them' : 'it'} on the picture instead: points as labels written on with ink, rows as a handwritten list, numbers as bars drawn on. Real commands and code keep their terminal and code scenes, and "look": "plain" turns the board off`,
+      `look: on the board, scene${slides.length > 1 ? 's' : ''} ${slides.join(', ')} ${slides.length > 1 ? 'are slides' : 'is a slide'} in the middle of a drawing; draw ${slides.length > 1 ? 'them' : 'it'} on the picture instead: points as labels written on with ink, rows as a handwritten list, numbers as bars drawn on. Real commands and code keep their terminal and code scenes, a branch keeps its files, tests, reading and review scenes, and "look": "plain" turns the board off`,
     );
   if (firstTone)
     warnings.push(
