@@ -20,11 +20,11 @@ mr-cast is a command-line tool and a Claude Code skill. Ask Claude for a video o
 ## What it looks like
 
 <p align="center">
-  <img src="docs/assets/still-sequence.png" width="49%" alt="A sequence diagram of POST /orders. New calls to Redis and an event queue are marked NEW, and the subtitle reads 'Then the API answers the client.'">
+  <img src="docs/assets/still-drawing.png" width="49%" alt="A hand-drawn picture of one visitor, a limiter that asks Redis for the count, and the orders API. An orange arrow turns the twenty-first order away.">
   <img src="docs/assets/still-code.png" width="49%" alt="A code scene of src/api/rate-limit.ts. Line 18 is highlighted, and a step list beside it says 'Under the limit, pass the request on'.">
 </p>
 
-Two scenes from [`examples/demo`](examples/demo), a walkthrough of a rate limit change ([watch the video](https://github.com/phanshiyu/mr-cast/releases/latest/download/demo.mp4)). A video moves through diagrams and code while the voice explains it, and lights each part as the voice reaches it.
+Two scenes from [`examples/demo`](examples/demo), a walkthrough of a rate limit change ([watch the video](https://github.com/phanshiyu/mr-cast/releases/latest/download/demo.mp4)). A video is drawn by hand, step by step, as the voice explains it, beside the real code.
 
 Worked examples explain an idea with real numbers, drawn by hand on a board, such as Dijkstra's shortest path, React's two trees and how a GPT picks the next word:
 

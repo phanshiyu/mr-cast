@@ -1,6 +1,7 @@
 {
   "title": "Read the settings from one object",
   "subtitle": "Old lines against new lines, read from the diff itself",
+  "look": "plain",
   "skipped": [
     { "hunkId": "h1", "reason": "readme points at the moved example file" },
     { "hunkId": "h2", "reason": "example file gains the pool size" },

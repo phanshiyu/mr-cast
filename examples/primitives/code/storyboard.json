@@ -1,6 +1,7 @@
 {
   "title": "Debounce the search box",
   "subtitle": "One search request when typing stops, instead of one per key",
+  "look": "plain",
   "scenes": [
     {
       "type": "text",

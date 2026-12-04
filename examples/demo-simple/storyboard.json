@@ -1,6 +1,7 @@
 {
   "title": "Rate limiting for the Orders API, line by line",
   "subtitle": "feature/rate-limit → main · simple style",
+  "look": "plain",
   "scenes": [
     {
       "type": "text",

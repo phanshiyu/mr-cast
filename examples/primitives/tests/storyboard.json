@@ -1,6 +1,7 @@
 {
   "title": "Retry failed webhooks",
   "subtitle": "What the tests prove about three retries, and what they leave open",
+  "look": "plain",
   "scenes": [
     {
       "type": "code",

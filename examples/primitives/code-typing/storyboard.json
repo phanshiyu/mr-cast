@@ -1,6 +1,7 @@
 {
   "title": "Code that types itself",
   "subtitle": "A snippet written line by line with its output beside it, then a change typed into a diff",
+  "look": "plain",
   "skipped": [],
   "scenes": [
     {

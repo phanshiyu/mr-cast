@@ -1,6 +1,7 @@
 {
   "title": "Retry failed webhooks",
   "subtitle": "The paths the delivery tests take through deliver, and the two no test takes",
+  "look": "plain",
   "scenes": [
     {
       "type": "graph",

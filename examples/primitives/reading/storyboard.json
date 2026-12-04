@@ -1,6 +1,7 @@
 {
   "title": "Sign out idle sessions",
   "subtitle": "A pre-read: the idea first, then the order to read the code in",
+  "look": "plain",
   "scenes": [
     {
       "type": "text",
