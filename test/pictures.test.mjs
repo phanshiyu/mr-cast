@@ -202,11 +202,12 @@ test('validate warns about handwriting the scene ends before the pen finishes', 
   assert.ok(!short.warnings.some((w) => w.includes('still writing')));
 });
 
-test('an explanation is drawn on the board unless it asks for plain, and a branch is plain unless it asks', () => {
+test('every video is drawn on the board unless it asks for plain, a branch as much as an explanation', () => {
   const sb = (look) => ({ title: 'T', scenes: [], ...(look ? { look } : {}) });
   assert.equal(normalizeStoryboard(sb(), {}).look, 'board');
   assert.equal(normalizeStoryboard(sb('plain'), {}).look, undefined);
   const diff = { 'a.ts': { status: 'modified' } };
-  assert.equal(normalizeStoryboard(sb(), diff).look, undefined);
+  assert.equal(normalizeStoryboard(sb(), diff).look, 'board');
+  assert.equal(normalizeStoryboard(sb('plain'), diff).look, undefined);
   assert.equal(normalizeStoryboard(sb('board'), diff).look, 'board');
 });

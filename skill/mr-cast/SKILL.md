@@ -1,6 +1,6 @@
 ---
 name: mr-cast
-description: Makes a narrated, animated video of this branch's changes, of something just explained, of a concept the user names, or of code the user selected, played in the browser or saved as an MP4. Use when the user asks for a video, walkthrough, or animation of a branch, diff, pull request, or merge request, asks to animate, visualize, or make a video of an explanation, such as "animate that", "make a video of this", "explain quicksort in a video", or "turn that into a video", or asks for a quick diagram video, such as "explain this flow in a diagram", "just a diagram" or "/mr-cast quick". It can also mark what looks wrong in the branch, when the user asks for a review, or make a pre-read with no code on screen. Not for a code review or an explanation that asks for no video.
+description: Makes a narrated, hand-drawn video of this branch's changes, of something just explained, of a concept the user names, or of code the user selected, played in the browser or saved as an MP4. Use when the user asks for a video, walkthrough, or animation of a branch, diff, pull request, or merge request, asks to animate, visualize, or make a video of an explanation, such as "animate that", "make a video of this", "explain quicksort in a video", or "turn that into a video", or asks for a quick diagram video, such as "explain this flow in a diagram", "just a diagram" or "/mr-cast quick". It can also mark what looks wrong in the branch, when the user asks for a review, or make a pre-read with no code on screen. Not for a code review or an explanation that asks for no video.
 argument-hint: "[quick] [mp4] [pre-read] [review] [base-branch | --working | what to focus on]"
 hooks:
   PostToolUse:
@@ -83,13 +83,15 @@ A reviewer will watch this before the diff. The video is done when they can answ
 | `proof` | How do we know it works? | What a named test shows, and what no test shows. |
 | `check` | What could break, and what do I open first? | Places by file and line, each with what to look at and why: changed behaviour of existing code, callers outside the diff, a case no test tries. |
 
-Put what only the author can answer in `ask`. `mr-cast schema` prints the fields.
+Put what only the author can answer in `ask`.
 
 Each scene lists the questions it answers in `"answers"`, such as `["why", "case"]`. Order, scenes and length are yours. A problem you noticed belongs in `check`, review or not.
 
 Read [references/branch.md](references/branch.md) before you write the scenes: what each suitable scene can hold.
 
 ## Write the storyboard
+
+**Draw every video by hand, step by step, without being asked.** Use `svg` scenes on one picture, each part drawn as the voice names it. Only `code`, `terminal`, `files`, `tests`, `reading` and `review` scenes are not drawn, unless the user asks for slides. Read [pictures](references/pictures.md) first.
 
 Write `storyboard.json` in the run's directory. Print the fields:
 
@@ -100,11 +102,9 @@ Write `storyboard.json` in the run's directory. Print the fields:
 
 The scene types, each with an example: [array](references/scenes/array.md), [chart](references/scenes/chart.md), [code](references/scenes/code.md), [compare](references/scenes/compare.md), [er](references/scenes/er.md), [files](references/scenes/files.md), [flow](references/scenes/flow.md), [graph](references/scenes/graph.md), [image](references/scenes/image.md), [layers](references/scenes/layers.md), [map](references/scenes/map.md), [memory](references/scenes/memory.md), [mermaid](references/scenes/mermaid.md), [plot](references/scenes/plot.md), [reading](references/scenes/reading.md), [review](references/scenes/review.md), [sequence](references/scenes/sequence.md), [state](references/scenes/state.md), [svg](references/scenes/svg.md), [table](references/scenes/table.md), [terminal](references/scenes/terminal.md), [tests](references/scenes/tests.md), [text](references/scenes/text.md), [timeline](references/scenes/timeline.md). Any stepped scene can also write and draw on itself with a step's `draw`, which stays until a step's `erase`: [ink](references/ink.md); and zoom and pan to what a step names with its `camera`: [camera](references/camera.md). An svg step can `move`, `trace` and `morph` its elements: [motion](references/motion.md); plot and map steps `trace` too, chart steps `set` values that move, and a code scene can type itself. Whole storyboards: `{{MR_CAST}}/examples/demo/storyboard.json` (a branch), `{{MR_CAST}}/examples/people/storyboard.json` (an explanation), `{{MR_CAST}}/examples/review/storyboard.json` (review on), `{{MR_CAST}}/examples/preread/storyboard.json` (a pre-read), and a short demo of each scene type in `{{MR_CAST}}/examples/primitives/<type>/storyboard.json`.
 
-Worked explanations with real numbers, each with the scenes it uses: [examples](references/examples.md).
+Worked explanations with real numbers: [examples](references/examples.md).
 
 Write every narration and `say` in plain words. Stop using jargon and speak coherently. State it more simply and concisely, like one human talking to another.
-
-Read [pictures](references/pictures.md) before you write the scenes: how to keep one picture on screen and change it with every sentence.
 
 The voice reads the narration and each step's `say` aloud, and each scene lasts as long as its words take. It reads "e.g.", "5s", "200 ms", an arrow and "v0.14" as words. Markup in spoken text is read as plain words.
 
@@ -112,7 +112,7 @@ The voice reads the narration and each step's `say` aloud, and each scene lasts 
 
 **Pre-read.** With `--audience preread`, no code goes on screen: `validate` rejects a `code` scene and a code cell. A diagram can cite the hunks it explains in `"from": ["h1"]`. A `reading` scene lists the order in which to read the code, and `validate` writes it to `reading.md`.
 
-**Reading scene.** Any video of a branch can use a `reading` scene, not only a pre-read. With no `items` it draws the brief's `check` list, which must then have entries.
+**Reading scene.** Any video of a branch can use one. With no `items` it draws the brief's `check` list, which must then have entries.
 
 **Plan page.** When the user wants to pick the topics first, see [references/plan.md](references/plan.md).
 
@@ -128,7 +128,7 @@ Fix every error until it prints `✓ storyboard ok`. Errors are what would not r
 
 For a branch it also prints `brief:`, the questions that have an answer and a scene, and `scenes:`, the count of each scene type and the longest run of one. It writes `guide.md` in the run's directory: the six answers, the parts, what to open first, and the questions for the author.
 
-Look at the video before you show it. Render the contact sheet and read it, then render and read single stills, with `--step k` where a scene builds up, of any scene that looks cramped, cut off or empty. A still is what the viewer sees, and the storyboard is not.
+Look at the video before you show it. Render the contact sheet and read it, then render and read single stills, with `--step k` where a scene builds up, of any scene that looks cramped, cut off or empty.
 
 ```bash
 {{MR_CAST}}/bin/mr-cast still --sheet <flags>           # one image, stills/sheet.png: every scene's still, labelled; read it

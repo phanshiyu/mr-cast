@@ -12,7 +12,12 @@ const ANY_VIEW = ['text', 'files', 'tests', 'review', 'reading', 'code'];
 // The scenes a pre-read's deep topic traces its concrete case in, whatever its view.
 const TRACE = ['flow', 'array', 'table'];
 
-const drawn = (view) => VIEWS[view].scenes.map(aType).join(' or ');
+/** The scene types that show a view: its own, and a drawing, which can show anything but the code itself. */
+const scenesOf = (view) => (view === 'code' ? VIEWS[view].scenes : [...new Set(['svg', ...VIEWS[view].scenes])]);
+const drawn = (view) =>
+  scenesOf(view)
+    .map((type) => (type === 'svg' ? 'an svg' : aType(type)))
+    .join(' or ');
 const pickJson = (pick) => JSON.stringify({ depth: pick.depth, view: pick.view });
 
 /**
@@ -99,7 +104,7 @@ function sceneChecks(sb, plan, written, preread) {
     if (!entry) return;
     entry.scenes.push(i);
     const { view, depth } = entry.pick;
-    if (depth === 'skip' || ANY_VIEW.includes(s.type) || VIEWS[view].scenes.includes(s.type)) return;
+    if (depth === 'skip' || ANY_VIEW.includes(s.type) || scenesOf(view).includes(s.type)) return;
     if (preread && depth === 'deep' && TRACE.includes(s.type)) return;
     problems.push(
       `scenes[${i}] is ${aType(s.type)} scene in "${s.topic}", which the viewer chose to see as "${VIEWS[view].label}"; draw it as ${drawn(view)} scene, or move this scene to another topic`,
@@ -124,7 +129,7 @@ function topicProblem(id, pick, scenes) {
       : null;
   if (!scenes.length)
     return `topic "${id}": the viewer chose ${pick.depth}, and no scene has "topic": "${id}"; add its scenes, or tag the scenes that show it`;
-  if (pick.view !== 'code' && !scenes.some(([, s]) => VIEWS[pick.view].scenes.includes(s.type))) {
+  if (pick.view !== 'code' && !scenes.some(([, s]) => scenesOf(pick.view).includes(s.type))) {
     return `topic "${id}": the viewer chose to see it as "${VIEWS[pick.view].label}", and none of its scenes is ${drawn(pick.view)} scene; add one`;
   }
   return null;

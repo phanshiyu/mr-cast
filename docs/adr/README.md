@@ -60,3 +60,4 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0050](0050-the-board-by-default-for-explanations.md) | The board is the default for explanations, with lighter hatching and the worked examples redrawn | Accepted |
 | [0051](0051-architecture-contract-checked-by-driftwall.md) | The architecture is a contract that driftwall checks: stacks, layers and parts in `architecture.mmd`, in `pnpm check` | Accepted |
 | [0052](0052-board-chart-slices-get-shades.md) | On the board, a chart's slices get eight shades of the board's colours, so neighbours differ | Accepted |
+| [0054](0054-every-video-is-drawn-step-by-step.md) | Every video is drawn by hand, step by step, unless the user asks for slides | Accepted |
