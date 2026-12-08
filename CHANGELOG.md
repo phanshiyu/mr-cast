@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.0
+
+**A second voice: Chatterbox Turbo.** `--voice chatterbox:demo` speaks with Resemble AI's Chatterbox Turbo, in the voice of its demo. It sounds much more natural than tiny-voca, which stays the default.
+- Voicing takes about as long as the video plays, and holds about 1 GB of memory meanwhile.
+- Its first use downloads about 0.5 GB: the model and onnxruntime.
+- Captions and pen cues follow its words less exactly.
+- `--pace` changes only its pauses (ADR 0055).
+
+**Downloads resume.** A voice model download that stops keeps what arrived, and the next one asks for the rest.
+
+**`--engine` alone picks that engine's default voice**, rather than always tiny-voca's.
+
 ## 0.34.0
 
 **Every video is drawn by hand, step by step.** A video of a branch is now drawn like an explanation: one picture that appears stroke by stroke as the voice explains it, beside the real code, files and tests. You no longer have to ask for it. Ask for slides or a plain look, or set `"look": "plain"`, to turn it off. The branch, pre-read and review examples are redrawn (ADR 0054).
