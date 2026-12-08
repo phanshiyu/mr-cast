@@ -80,13 +80,18 @@ flowchart TB
       core-scenes["core-scenes"]
     end
     subgraph engine-bins["Binaries"]
-      dizione["dizione"]
       engine-cli["engine-cli"]
       engine-wasm["engine-wasm"]
     end
+    subgraph engine-voices["Voices"]
+      chatterbox["chatterbox"]
+      dizione["dizione"]
+    end
   end
   dev["Tooling and tests"]
+  foundation["Shared by the CLI and the page"]
   page["Browser page (src/)"]
+  chatterbox --> foundation
   core-api --> core-draw
   core-api --> core-scenes
   core-api --> core-script
@@ -100,6 +105,7 @@ flowchart TB
   dev -->|test| core-script
   dev -->|test| core-steps
   dev -->|test| dizione
+  engine-cli --> chatterbox
   engine-cli --> core-api
   engine-cli --> core-draw
   engine-cli --> core-script
@@ -111,7 +117,9 @@ flowchart TB
   core-drawing ~~~ core-model
   core-refs ~~~ core-drawing
   core-scene-types ~~~ core-refs
-  engine-bins ~~~ core-composition
+  engine-bins ~~~ engine-voices
+  engine-voices ~~~ core-composition
+  page ~~~ foundation
 ```
 <!-- driftwall render end -->
 

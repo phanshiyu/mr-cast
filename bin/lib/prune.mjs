@@ -5,6 +5,7 @@
 //   video:<run>/<file>.mp4                a rendered video          (<run> is <name>, . or explain/<name>)
 //   stills:<run>  audio:<run>             PNG stills, voice-over clips; render and voice regenerate them
 //   cache:tiny-voca               the voice model in ~/.cache/mr-cast
+//   cache:chatterbox              the Chatterbox voice (docs/adr/0055): its model and onnxruntime
 //   cache:kitten  cache:models    the voice models of older versions (Kitten, Kokoro), listed only while still there
 //   cache:bundle  cache:remotion  what renders used before the engine, listed only while still there
 //
@@ -50,6 +51,13 @@ const CACHES = [
     name: 'tiny-voca',
     label: 'Voice model',
     detail: 'tiny-voca voice model; the next voice-over downloads it again (about 27 MB)',
+    lock: true,
+  },
+  {
+    name: 'chatterbox',
+    label: 'Chatterbox voice model',
+    detail:
+      'Chatterbox Turbo voice model and onnxruntime; the next Chatterbox voice-over downloads them again (about 0.5 GB), and voicing with it takes about as long as the video',
     lock: true,
   },
   {
@@ -247,6 +255,8 @@ function listRuns(dataRoot) {
 function cacheBusy(name, dir, lock) {
   const holder = lock ? liveHolder(cacheLock(name)) : null;
   if (holder) return `mr-cast pid ${holder} is downloading into it`;
+  const voicing = name === 'chatterbox' ? liveHolder(cacheLock('chatterbox-voicing')) : null;
+  if (voicing) return `mr-cast pid ${voicing} is voicing with it`;
   const users = usersOf(dir);
   return users.length ? `a render (pid ${users.join(', ')}) is using it` : null;
 }
@@ -443,7 +453,8 @@ const GROUPS = [
     kinds: ['stills', 'audio'],
     all: 'All stills and voice clips',
     aged: 'Stills and voice clips not changed in 30 days',
-    consequence: 'still and voice make them again; voice clips take a few seconds per scene to speak again',
+    consequence:
+      'still and voice make them again; voice clips take a few seconds per scene to speak again, or about as long as the video with chatterbox',
   },
   {
     name: 'Walkthroughs',

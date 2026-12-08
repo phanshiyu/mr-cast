@@ -1,19 +1,32 @@
-// The voice engine and its voices. A voice is named `engine:name`, such as tiny-voca:m2, and that full name keys its
-// clips, so clips of one voice never stand in for another's. tiny-voca is the one engine (docs/adr/0046); a voice of
-// the engines before it, Kitten and Kokoro, reads as the closest tiny-voca voice.
+// The voice engines and their voices. A voice is named `engine:name`, such as tiny-voca:m2, and that full name keys its
+// clips, so clips of one voice never stand in for another's. tiny-voca is the default (docs/adr/0046), and Chatterbox
+// Turbo an option (docs/adr/0055); a voice of the engines before them, Kitten and Kokoro, reads as the closest
+// tiny-voca voice.
 
 import { cacheDir, cacheLock } from './cache.mjs';
 import { UserError } from './errors.mjs';
-import { TINY_VOCA_MB, tinyVocaDir, tinyVocaDownloaded } from './tiny-voca.mjs';
+import {
+  CHATTERBOX_MB,
+  PINS as CHATTERBOX_PINS,
+  chatterboxDownloaded,
+  chatterboxSource,
+  downloadChatterbox,
+} from './chatterbox.mjs';
+import { hubUrl } from './download.mjs';
+import { TINY_VOCA_MB, TINY_VOCA_REPO, downloadTinyVoca, tinyVocaDir, tinyVocaDownloaded } from './tiny-voca.mjs';
 
 /**
  * @typedef {{
- *   label: string, mb: number, defaultVoice: string, voices: Record<string, string>,
- *   dir: () => string, lock: () => string, downloaded: () => boolean,
+ *   label: string, mb: number, defaultVoice: string, voices: Record<string, string>, take: number,
+ *   fixedSpeed: boolean, requires: string[], source: () => string,
+ *   dir: () => string, lock: () => string, downloaded: () => boolean, download: () => Promise<void>,
  * }} Engine  `voices` maps each voice's name to its line in `mr-cast voices`, as the model card describes it. `lock`
- *   is held while the model downloads into `dir`; prune holds it to delete the engine's cache.
+ *   is held while the model downloads into `dir`; prune holds it to delete the engine's cache. `take` is which reading
+ *   of the voice a clip was made with: bump it when the engine reads differently, so clips made before are voiced
+ *   again. A `fixedSpeed` engine speaks at its own speed, so its clips are made and found at speed 1. `requires` lists
+ *   the engines it also needs downloaded.
  */
-/** @type {Record<'tiny-voca', Engine>} */
+/** @type {Record<'tiny-voca' | 'chatterbox', Engine>} */
 export const ENGINES = {
   'tiny-voca': {
     label: 'tiny-voca (n4ze3m, 4.5M parameters)',
@@ -23,9 +36,30 @@ export const ENGINES = {
       f2: 'female, American English (the model card says it sounds younger than intended)',
       m2: 'male, American English',
     },
+    // 0.32: slower, with a breath between sentences.
+    take: 2,
+    fixedSpeed: false,
+    requires: [],
+    source: () => `${hubUrl().replace(/^https?:\/\//, '')}/${TINY_VOCA_REPO}`,
     dir: () => tinyVocaDir(cacheDir('tiny-voca')),
     lock: () => cacheLock('tiny-voca'),
     downloaded: () => tinyVocaDownloaded(tinyVocaDir(cacheDir('tiny-voca'))),
+    download: () => downloadTinyVoca(tinyVocaDir(cacheDir('tiny-voca'))),
+  },
+  chatterbox: {
+    label:
+      'Chatterbox Turbo (Resemble AI, 350M parameters; voices at about the speed of speech, needs about 1 GB of memory)',
+    mb: CHATTERBOX_MB,
+    defaultVoice: 'demo',
+    voices: { demo: "American English, the voice of Resemble's Chatterbox Turbo demo" },
+    take: 100 + CHATTERBOX_PINS.take,
+    fixedSpeed: true,
+    requires: ['tiny-voca'],
+    source: chatterboxSource,
+    dir: () => cacheDir('chatterbox'),
+    lock: () => cacheLock('chatterbox'),
+    downloaded: () => chatterboxDownloaded(cacheDir('chatterbox')),
+    download: () => downloadChatterbox(cacheDir('chatterbox')),
   },
 };
 const DEFAULT_ENGINE = 'tiny-voca';
@@ -62,7 +96,8 @@ export function resolveVoice({ engine, voice }, notify = (line) => console.error
   const old = engine === 'kitten' || engine === 'kokoro';
   if (engine !== undefined && !old && !Object.hasOwn(ENGINES, engine))
     throw new UserError(`--engine must be one of ${engineNames()} (got "${engine}")`);
-  if (voice === undefined && !old) return DEFAULT_VOICE;
+  if (voice === undefined && !old)
+    return engine === undefined ? DEFAULT_VOICE : `${engine}:${ENGINES[engine].defaultVoice}`;
   const given = (voice ?? '').trim().toLowerCase();
   const at = given.lastIndexOf(':');
   const [named, name] = at < 0 ? [undefined, given] : [given.slice(0, at), given.slice(at + 1)];
@@ -93,15 +128,19 @@ export function resolveVoice({ engine, voice }, notify = (line) => console.error
 /** `mr-cast voices`: the engine with its download and whether it is here, then its voices; `current` is marked. */
 export function formatVoices(current = DEFAULT_VOICE) {
   const out = [];
+  const width = Math.max(
+    ...Object.entries(ENGINES).flatMap(([engine, e]) => Object.keys(e.voices).map((n) => engine.length + n.length + 2)),
+  );
   for (const [engine, e] of Object.entries(ENGINES)) {
     const here = e.downloaded() ? 'downloaded' : `downloads about ${e.mb} MB on first use`;
-    out.push(`${engine} · ${e.label} · ${here}`);
+    const also = e.requires.map((r) => ` and ${r}`).join('');
+    out.push(`${engine} · ${e.label} · ${here}${e.requires.length && !e.downloaded() ? also : ''}`);
     for (const [name, line] of Object.entries(e.voices)) {
       const id = `${engine}:${name}`;
       const marks = [id === DEFAULT_VOICE && 'default', id === current && id !== DEFAULT_VOICE && 'last chosen'].filter(
         Boolean,
       );
-      out.push(`  ${id.padEnd(14)} ${line}${marks.length ? ` (${marks.join(', ')})` : ''}`);
+      out.push(`  ${id.padEnd(width)} ${line}${marks.length ? ` (${marks.join(', ')})` : ''}`);
     }
   }
   out.push(

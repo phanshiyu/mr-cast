@@ -69,6 +69,7 @@ flowchart TB
   dev -->|test| fit-check
   dev --> foundation
   dev --> page
+  engine --> foundation
   fit-check --> foundation
   page --> engine
   page --> foundation

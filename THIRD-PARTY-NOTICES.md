@@ -196,6 +196,51 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## The Chatterbox voice, an option
+
+`mr-cast` speaks with Chatterbox Turbo only when a voice-over asks for `chatterbox:demo` (docs/adr/0055).
+
+- **In the package: `assets/chatterbox/demo.bin`**, the voice's conditioning. `scripts/chatterbox-voice.py` computed it
+  from two sources:
+  - the sample clip of Resemble AI's Chatterbox Turbo demo Space
+    (https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo, `2.wav`), which the Space publishes under the MIT
+    licence;
+  - the model's speech encoder, MIT.
+- **Downloaded on first use, not in the package.** These go into `~/.cache/mr-cast/chatterbox/`:
+  - the q4 ONNX export of Chatterbox Turbo (https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX, revision
+    d21799bd0354adb85e348b8a0442a8405110a2cf), MIT, Copyright (c) 2025 Resemble AI;
+  - ONNX Runtime 1.23.2 (https://github.com/microsoft/onnxruntime), MIT, Copyright (c) Microsoft Corporation. Its
+    release archive carries its own third-party notices.
+- **In the engine binaries:**
+  - `ort`, by pyke.io: MIT or Apache License 2.0. It loads ONNX Runtime from the downloaded library.
+  - `tokenizers`, by Hugging Face: Apache License 2.0. The licence's full text is at the end of this file.
+
+The MIT licence of Chatterbox and its demo:
+
+```
+MIT License
+
+Copyright (c) 2025 Resemble AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Apache License 2.0
 
 ```

@@ -2,12 +2,11 @@
 // directory this module downloads them into (docs/adr/0046-tiny-voca-voice.md). Node downloads, checks and locks;
 // the engine phonemizes and speaks.
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runEngine } from './engine.mjs';
-import { UserError } from './errors.mjs';
+import { allThere, downloadChecked, hubUrl } from './download.mjs';
 
 export const TINY_VOCA_REPO = 'n4ze3m/tiny-voca';
 const TINY_VOCA_REVISION = 'e5f9b11651a4db525fb207a56a91e4df2d1dd387';
@@ -50,59 +49,7 @@ export const TINY_VOCA_MB = Math.round(TINY_VOCA_FILES.reduce((n, f) => n + f.by
 /** The files' directory for the pinned revision; only files that passed their check are under their names. */
 export const tinyVocaDir = (cacheRoot) => path.join(cacheRoot, TINY_VOCA_REVISION.slice(0, 8));
 
-export const tinyVocaDownloaded = (dir) =>
-  TINY_VOCA_FILES.every((f) => fs.statSync(path.join(dir, f.name), { throwIfNoEntry: false })?.size === f.bytes);
-
-/** A download that sends nothing for this long is given up, however large it is. */
-const IDLE_MS = 120_000;
-const WRITE_ERRORS = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS']);
-
-/**
- * Downloads `file` into `dir`, keeping it only when its sha256 matches the pinned one. It is written to
- * `<name>.tmp-<pid>` meanwhile, which the next download removes once this process is gone.
- */
-export async function downloadChecked(url, dir, file, { fetchImpl = fetch, idleMs = IDLE_MS } = {}) {
-  const dest = path.join(dir, file.name);
-  const tmp = `${dest}.tmp-${process.pid}`;
-  const ctl = new AbortController();
-  let timer;
-  const stillSending = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => ctl.abort(new Error(`${url} sent nothing for ${idleMs / 1000} s`)), idleMs);
-  };
-  const cannotWrite = (err) => {
-    throw WRITE_ERRORS.has(err.code)
-      ? new UserError(`could not write ${file.name} into ${dir} (${err.code}: ${err.message})`)
-      : err;
-  };
-  let out = null;
-  try {
-    stillSending();
-    const res = await fetchImpl(url, { signal: ctl.signal });
-    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-    const hash = crypto.createHash('sha256');
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    out = await fs.promises.open(tmp, 'w').catch(cannotWrite);
-    for await (const chunk of res.body) {
-      stillSending();
-      hash.update(chunk);
-      await out.write(chunk).catch(cannotWrite);
-    }
-    await out.close().catch(cannotWrite);
-    out = null;
-    const sha256 = hash.digest('hex');
-    if (sha256 !== file.sha256)
-      throw new Error(`${file.name} failed its integrity check (sha256 ${sha256}, expected ${file.sha256})`);
-    fs.renameSync(tmp, dest);
-  } finally {
-    clearTimeout(timer);
-    await out?.close().catch(() => {});
-    fs.rmSync(tmp, { force: true });
-  }
-}
-
-/** The Hub, or the mirror HF_ENDPOINT names, as huggingface_hub reads it. */
-export const hubUrl = () => (process.env.HF_ENDPOINT || 'https://huggingface.co').replace(/\/+$/, '');
+export const tinyVocaDownloaded = (dir) => allThere(dir, TINY_VOCA_FILES);
 
 export async function downloadTinyVoca(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -113,15 +60,17 @@ export async function downloadTinyVoca(dir) {
 }
 
 /**
- * Speaks `clips` ({ text, voice, speed, out }) with the engine, every core at once. Each clip's result,
- * { clip, seconds, sentences }, goes to `onClip` as soon as its WAV is written; `signal` stops the engine.
+ * Speaks `clips` ({ text, voice, speed, out }) with the engine: tiny-voca on every core at once, or Chatterbox when
+ * `job` names it ({ speaker: 'chatterbox', chatterbox: { model, runtime, voice } }), one clip at a time, with tiny-voca in
+ * `dir` timing its words. Each clip's result, { clip, seconds, sentences }, goes to `onClip` as soon as its WAV is
+ * written; `signal` stops the engine.
  */
-export async function speakClips(dir, clips, { onClip, signal } = {}) {
+export async function speakClips(dir, clips, { onClip, signal, job: extra = {} } = {}) {
   if (!clips.length) return;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-cast-voice-'));
   try {
     const job = path.join(work, 'job.json');
-    fs.writeFileSync(job, JSON.stringify({ clips }));
+    fs.writeFileSync(job, JSON.stringify({ ...extra, clips }));
     await runEngine(['voice', '--model-dir', dir, '--job', job, '--parent-pipe', 'yes'], {
       signal,
       onLine: (line) => onClip?.(JSON.parse(line)),

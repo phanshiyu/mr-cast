@@ -69,6 +69,12 @@ A branch video can also end on a **Check first** scene: a `reading` scene with n
 
 mr-cast speaks with tiny-voca, a small voice model that runs on your computer. It has two voices, male (`tiny-voca:m2`, the default) and female (`tiny-voca:f2`), both American English. Ask Claude to change the voice, such as "use the female voice". Claude asks only when you ask to change it, and keeps your choice for later videos.
 
+For a more natural voice, ask for Chatterbox (`chatterbox:demo`), the voice of Resemble AI's Chatterbox Turbo demo. It is slower:
+- voicing takes about as long as the video plays, and holds about 1 GB of memory meanwhile;
+- its first use downloads about 0.5 GB;
+- captions follow its words less exactly;
+- `--pace` changes only its pauses.
+
 To hear the voices yourself, run `mr-cast voices` to list them, and `mr-cast voices --sample tiny-voca:f2` to voice one sentence into a WAV file. The first use downloads the model, about 27 MB, into `~/.cache/mr-cast`. See [The voice](cli.md#the-voice).
 
 ## Get an MP4

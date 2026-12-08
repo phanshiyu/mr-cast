@@ -66,7 +66,10 @@ flowchart LR
     subgraph engine-bins["Binaries"]
       engine-cli["engine-cli: the mr-cast-engine commands (render, still, sheet, probe, voice) and the MP4 encoder"]
       engine-wasm["engine-wasm: the page's renderer, the core behind wasm-bindgen"]
+    end
+    subgraph engine-voices["Voices"]
       dizione["dizione: English text to tiny-voca phoneme tokens"]
+      chatterbox["chatterbox: one sentence in Chatterbox Turbo's voice, through onnxruntime loaded at run time"]
     end
     subgraph core-composition["Composition"]
       core-api["core-api: Project, build_frame and render_frame, and the rasterizer"]
@@ -94,7 +97,7 @@ flowchart LR
   %% order: page-app > page-bridge > foundation
   %% order: fit-layouts > fit-places > foundation
   %% order: found-rules > found-schema
-  %% order: engine-bins > core-composition > core-scene-types > core-refs > core-drawing > core-model
+  %% order: engine-bins > engine-voices > core-composition > core-scene-types > core-refs > core-drawing > core-model
 
   %% Why an arrow is there, where it is not obvious:
   %% cli --> every command, cli-workspace, cli-base and shared: bin/mr-cast.mjs parses argv and orchestrates every command.
@@ -106,6 +109,9 @@ flowchart LR
   %% tooling --> web-app, shared: index.html loads src/main.tsx; the evaluation harness and example generators import shared.
   %% engine-cli --> core-script, core-draw: main.rs reads Props and timing; sheet.rs draws its labels with the core's text and display list.
   %% engine-cli --> dizione: voice.rs speaks clips with tiny-voca, whose phonemizer is dizione.
+  %% engine-cli --> chatterbox: voice.rs speaks a chatterbox clip sentence by sentence, and times its words with tiny-voca (ADR 55).
+  %% chatterbox --> shared: the crate embeds shared/chatterbox.json with include_str!, the pins bin/lib/chatterbox.mjs downloads by,
+  %%   so both sides check the same files.
   %% engine-wasm --> core-script: lib.rs hands the page's decoded pictures to the props as model::Picture.
   %% core-scenes --> core-steps: a scene is built from refs, states, the pen and the camera (engine/README.md); nothing below imports scenes.
   %%   The steps code reaches a scene's own resolver only through scenes/refs.rs, and the svg scene hands its transform check
@@ -126,13 +132,14 @@ flowchart LR
   %% - core-scenes is one registry with a module per scene type; sibling scene modules import each other (graph -> table and
   %%   text, map -> svg and media, files -> tests), and chrome sits inside it. Lint sees one node, so those are unchecked.
   %% - dizione ports a Python package module by module; its modules are acyclic but lint sees one node.
+  %% - chatterbox loads onnxruntime by dlopen, a library bin/lib/chatterbox.mjs downloads: not an import.
 
   %% map cli: bin/mr-cast.mjs, bin/mr-cast
   %% map cli-validate: bin/lib/validate*.mjs, bin/lib/suggest.mjs, bin/lib/tones.mjs, bin/lib/highlight.mjs
-  %% map cli-engine: bin/lib/engine.mjs, bin/lib/render.mjs, bin/lib/stills.mjs, bin/lib/voice*.mjs, bin/lib/tiny-voca.mjs, bin/lib/settings.mjs
+  %% map cli-engine: bin/lib/engine.mjs, bin/lib/render.mjs, bin/lib/stills.mjs, bin/lib/voice*.mjs, bin/lib/tiny-voca.mjs, bin/lib/chatterbox.mjs, bin/lib/settings.mjs
   %% map cli-serve: bin/lib/server.mjs, bin/lib/serving.mjs
   %% map cli-workspace: bin/lib/runs.mjs, bin/lib/procs.mjs, bin/lib/prune.mjs, bin/lib/summary.mjs, bin/lib/update*.mjs, bin/lib/upgrade.mjs, bin/lib/install-skill.mjs, bin/lib/schema.mjs, bin/lib/explain.mjs, bin/lib/change-map.mjs, bin/lib/images.mjs, bin/lib/plan.mjs
-  %% map cli-base: bin/lib/errors.mjs, bin/lib/json.mjs, bin/lib/git.mjs, bin/lib/diff.mjs, bin/lib/cache.mjs, bin/lib/lock.mjs, bin/lib/public-fetch.mjs
+  %% map cli-base: bin/lib/errors.mjs, bin/lib/json.mjs, bin/lib/git.mjs, bin/lib/diff.mjs, bin/lib/cache.mjs, bin/lib/lock.mjs, bin/lib/public-fetch.mjs, bin/lib/download.mjs
   %% map web-app: src/main.tsx, src/App.tsx, src/GuidePanel.tsx, src/PlanPage.tsx, src/QuickParts.tsx, src/ReadingPanel.tsx, src/fonts.ts, src/index.css, src/assets/, src/player/, src/utils/timing.ts, src/utils/captions.ts
   %% map web-engine: src/engine/, src/utils/highlight.ts, src/utils/prismDocker.ts
   %% map layout: src/utils/
@@ -144,6 +151,9 @@ flowchart LR
   %% map engine-cli: engine/cli/src/
   %% map engine-wasm: engine/wasm/
   %% map dizione: engine/dizione/src/
+  %% map chatterbox: engine/chatterbox/src/, engine/chatterbox/examples/
+  %% packages chatterbox: ort, tokenizers, sha2, serde, serde_json
+  %% exports chatterbox: Model, Error, Speech, platform, align, speech_span, stretch, seconds
   %% map core-api: engine/core/src/lib.rs, engine/core/src/raster.rs
   %% map core-scenes: engine/core/src/scenes/, engine/core/src/chrome/, engine/core/src/review.rs
   %% map core-steps: engine/core/src/targets/, engine/core/src/arrays.rs, engine/core/src/states.rs, engine/core/src/marks/, engine/core/src/camera.rs
@@ -180,6 +190,8 @@ flowchart LR
   tooling --> web-app
   tooling --> shared
   engine-cli --> dizione
+  engine-cli --> chatterbox
+  chatterbox --> shared
   engine-cli --> core-api
   engine-cli --> core-script
   engine-wasm --> core-script
