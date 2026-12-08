@@ -14,11 +14,6 @@ const WRITE_ERRORS = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS']);
 /** The Hub, or the mirror HF_ENDPOINT names, as huggingface_hub reads it. */
 export const hubUrl = () => (process.env.HF_ENDPOINT || 'https://huggingface.co').replace(/\/+$/, '');
 
-/** The sha256 of what `file` holds so far, fed into `hash`. */
-async function hashSoFar(file, hash) {
-  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
-}
-
 /**
  * Downloads `file` ({ name, bytes, sha256 }) from `url` into `dir`, keeping it only when its sha256 matches. What
  * arrives goes to `<name>.part`; a download that stops keeps it, and the next one asks for the rest. A part that fails
@@ -39,44 +34,56 @@ export async function downloadChecked(url, dir, file, { fetchImpl = fetch, idleM
       : err;
   };
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  let have = fs.statSync(part, { throwIfNoEntry: false })?.size ?? 0;
-  if (have > file.bytes) {
-    fs.rmSync(part, { force: true });
-    have = 0;
-  }
-  let hash = crypto.createHash('sha256');
-  if (have) await hashSoFar(part, hash);
-  let out = null;
+  // One handle on the part for its size, what it holds and what is added, so nothing can swap the file in between.
+  const out = await fs.promises.open(part, 'a+').catch(cannotWrite);
+  let kept = 0;
+  let keep = false;
   try {
+    let have = (await out.stat()).size;
+    if (have > file.bytes) {
+      await out.truncate(0);
+      have = 0;
+    }
+    let hash = crypto.createHash('sha256');
+    const buffer = Buffer.alloc(1 << 20);
+    for (let at = 0; at < have; ) {
+      const { bytesRead } = await out.read(buffer, 0, Math.min(buffer.length, have - at), at);
+      if (!bytesRead) break;
+      hash.update(buffer.subarray(0, bytesRead));
+      at += bytesRead;
+    }
+    kept = have;
     if (have < file.bytes) {
       stillSending();
       const res = await fetchImpl(url, { signal: ctl.signal, headers: have ? { range: `bytes=${have}-` } : {} });
       if (!res.ok) throw new Error(`${url} answered ${res.status}`);
       if (have && res.status !== 206) {
         // The server sent the whole file, not the rest: start the part over.
-        have = 0;
+        await out.truncate(0);
+        kept = 0;
         hash = crypto.createHash('sha256');
       }
-      out = await fs.promises.open(part, have ? 'a' : 'w').catch(cannotWrite);
+      // Opened to append, so every write goes to the end of the part.
       for await (const chunk of res.body) {
         stillSending();
         hash.update(chunk);
         await out.write(chunk).catch(cannotWrite);
+        kept += chunk.length;
       }
-      await out.close().catch(cannotWrite);
-      out = null;
     }
     const sha256 = hash.digest('hex');
     if (sha256 !== file.sha256) {
-      fs.rmSync(part, { force: true });
+      kept = 0;
       throw new Error(`${file.name} failed its integrity check (sha256 ${sha256}, expected ${file.sha256})`);
     }
-    fs.renameSync(part, dest);
+    keep = true;
   } finally {
     clearTimeout(timer);
-    await out?.close().catch(() => {});
-    if ((fs.statSync(part, { throwIfNoEntry: false })?.size ?? 1) === 0) fs.rmSync(part, { force: true });
+    await out.close().catch(() => {});
+    // A part with nothing worth resuming goes; one that failed its check is nothing worth resuming.
+    if (!keep && kept === 0) fs.rmSync(part, { force: true });
   }
+  fs.renameSync(part, dest);
 }
 
 /** Whether every one of `files` is under `dir` at its pinned size. */
