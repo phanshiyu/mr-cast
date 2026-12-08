@@ -10,6 +10,7 @@ name = "mr-cast-engine"
 path = "src/main.rs"
 
 [dependencies]
+chatterbox = { path = "../chatterbox" }
 dizione = { path = "../dizione" }
 fancy-regex = "0.20"
 serde = { version = "1", features = ["derive"] }

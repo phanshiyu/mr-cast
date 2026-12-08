@@ -1,0 +1,141 @@
+{
+  "$comment": "Every pin of the chatterbox voice (docs/adr/0055). bin/lib/chatterbox.mjs downloads by it; engine/chatterbox embeds it and checks what it loads.",
+  "take": 1,
+  "model": {
+    "repo": "ResembleAI/chatterbox-turbo-ONNX",
+    "revision": "d21799bd0354adb85e348b8a0442a8405110a2cf",
+    "files": [
+      {
+        "name": "onnx/embed_tokens_q4.onnx",
+        "bytes": 2844,
+        "sha256": "fd6ba1d22902e8f539d3dd6d7c1c44b98ebb4c84ebbb5e47fcb826ddcf667561"
+      },
+      {
+        "name": "onnx/embed_tokens_q4.onnx_data",
+        "bytes": 37286384,
+        "sha256": "f54a51e234b509b64c3a03bb79e1149fba7e2eba6c2d9c222f18883379e1f5d8"
+      },
+      {
+        "name": "onnx/language_model_q4.onnx",
+        "bytes": 274572,
+        "sha256": "b39d03d3f8b943b9e60c6fce3fb41191dbc1df4589f913291db1e214eef669b1"
+      },
+      {
+        "name": "onnx/language_model_q4.onnx_data",
+        "bytes": 204456572,
+        "sha256": "2c029dc0acf48752473d8c74c72b5ceaaad76b9886fe106eaf2022142d5b5d5e"
+      },
+      {
+        "name": "onnx/conditional_decoder_q4.onnx",
+        "bytes": 2179022,
+        "sha256": "dccb7a6cea3472dc7f7d070eeb70ade18e6327fb4ec61a3d62cf211bfed90ea2"
+      },
+      {
+        "name": "onnx/conditional_decoder_q4.onnx_data",
+        "bytes": 246397384,
+        "sha256": "b5c5317e0b79a1a19dd3d5e2b2091ea06b15716716ab801a54eaeb906c6971ec"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 3562272,
+        "sha256": "3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906"
+      }
+    ],
+    "embedTokens": "onnx/embed_tokens_q4.onnx",
+    "languageModel": "onnx/language_model_q4.onnx",
+    "decoder": "onnx/conditional_decoder_q4.onnx",
+    "tokenizer": "tokenizer.json"
+  },
+  "voice": {
+    "file": "assets/chatterbox/demo.bin",
+    "bytes": 781264,
+    "sha256": "26542458512b319f67f231f4222fe9d86aabc776ff717f77f977f1733d37ace5",
+    "arrays": [
+      {
+        "name": "audio_features",
+        "dtype": "f32",
+        "shape": [1, 151, 1024]
+      },
+      {
+        "name": "audio_tokens",
+        "dtype": "i64",
+        "shape": [1, 250]
+      },
+      {
+        "name": "speaker_embeddings",
+        "dtype": "f32",
+        "shape": [1, 192]
+      },
+      {
+        "name": "speaker_features",
+        "dtype": "f32",
+        "shape": [1, 500, 80]
+      }
+    ]
+  },
+  "onnxruntime": {
+    "version": "1.23.2",
+    "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/",
+    "platforms": {
+      "darwin-arm64": {
+        "archive": "onnxruntime-osx-arm64-1.23.2.tgz",
+        "archiveBytes": 9999931,
+        "archiveSha256": "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856",
+        "member": "./onnxruntime-osx-arm64-1.23.2/lib/libonnxruntime.1.23.2.dylib",
+        "library": "libonnxruntime.1.23.2.dylib",
+        "libraryBytes": 35138784,
+        "librarySha256": "d306d2bc768540766c7ed8a1e0ff05d2870c77a934ebeee4a7bafa1b732ef299"
+      },
+      "darwin-x64": {
+        "archive": "onnxruntime-osx-x86_64-1.23.2.tgz",
+        "archiveBytes": 11676322,
+        "archiveSha256": "d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6",
+        "member": "./onnxruntime-osx-x86_64-1.23.2/lib/libonnxruntime.1.23.2.dylib",
+        "library": "libonnxruntime.1.23.2.dylib",
+        "libraryBytes": 39742608,
+        "librarySha256": "8c9c78de65ea3786f987c0d980e9c1b13a3a5fbc6b3e2965ba05b450e6e4c054"
+      },
+      "linux-x64": {
+        "archive": "onnxruntime-linux-x64-1.23.2.tgz",
+        "archiveBytes": 8309231,
+        "archiveSha256": "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b",
+        "member": "onnxruntime-linux-x64-1.23.2/lib/libonnxruntime.so.1.23.2",
+        "library": "libonnxruntime.so.1.23.2",
+        "libraryBytes": 22326072,
+        "librarySha256": "13ab8084954fa4a47c777880180b90810d6020f021441395712b48a75b74c68b"
+      },
+      "linux-arm64": {
+        "archive": "onnxruntime-linux-aarch64-1.23.2.tgz",
+        "archiveBytes": 7254068,
+        "archiveSha256": "7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c",
+        "member": "onnxruntime-linux-aarch64-1.23.2/lib/libonnxruntime.so.1.23.2",
+        "library": "libonnxruntime.so.1.23.2",
+        "libraryBytes": 18693384,
+        "librarySha256": "648ffa64fbe027ae27139109410900cf776a030dec2dbbac51053318cc44c286"
+      },
+      "win32-x64": {
+        "archive": "onnxruntime-win-x64-1.23.2.zip",
+        "archiveBytes": 78127794,
+        "archiveSha256": "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd",
+        "member": "onnxruntime-win-x64-1.23.2/lib/onnxruntime.dll",
+        "library": "onnxruntime.dll",
+        "libraryBytes": 14186016,
+        "librarySha256": "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea"
+      }
+    }
+  },
+  "sampling": {
+    "repetitionPenalty": 1.2,
+    "temperature": 0.8,
+    "topK": 1000,
+    "topP": 0.95,
+    "maxTokens": 1024,
+    "startToken": 6561,
+    "stopToken": 6562,
+    "silenceToken": 4299,
+    "silenceTokens": 3,
+    "kvHeads": 16,
+    "headDim": 64,
+    "sampleRate": 24000
+  }
+}

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { PACES } from '../../shared/voice.mjs';
 import { UserError } from './errors.mjs';
 import { parsePace } from './voice.mjs';
-import { resolveVoice } from './voices.mjs';
+import { ENGINES, resolveVoice, voiceParts } from './voices.mjs';
 
 /**
  * preread: a reviewer who reads the code next, so no code on screen, ending on the order in which to read it.
@@ -48,13 +48,23 @@ export function settingsFrom(values) {
     if (values['no-voice'] && values[flag] !== undefined)
       throw new UserError(`--no-voice is silent; drop one of --no-voice and --${flag}`);
   }
-  return {
-    audience: audienceOf(values.audience),
-    pace: { ...PACES.normal, ...parsePace(values) },
-    voice: resolveVoice(values),
-    silent: Boolean(values['no-voice']),
-  };
+  const voice = resolveVoice(values);
+  const pace = { ...PACES.normal, ...parsePace(values) };
+  const { engine } = voiceParts(voice);
+  if (ENGINES[engine]?.fixedSpeed) {
+    if (values.speed !== undefined)
+      throw new UserError(`${engine} speaks at its own speed; drop --speed, or pick a tiny-voca voice`);
+    if (values.pace !== undefined && values.pace !== 'normal' && !toldPace) {
+      toldPace = true;
+      console.error(`mr-cast: ${engine} speaks at its own speed, so --pace ${values.pace} changes only the pauses`);
+    }
+    pace.speed = 1;
+  }
+  return { audience: audienceOf(values.audience), pace, voice, silent: Boolean(values['no-voice']) };
 }
+
+/** Whether the --pace notice for an engine with its own speed was given in this process. */
+let toldPace = false;
 
 /** The audience the flags in `values` name, or undefined when they name none. */
 const givenAudience = (values) => (AUDIENCES.includes(values.audience) ? audienceOf(values.audience) : undefined);

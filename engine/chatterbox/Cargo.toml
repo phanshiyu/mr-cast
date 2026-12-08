@@ -1,0 +1,23 @@
+[package]
+name = "chatterbox"
+description = "Speaks one sentence with Chatterbox Turbo through onnxruntime loaded at run time (docs/adr/0055)."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"

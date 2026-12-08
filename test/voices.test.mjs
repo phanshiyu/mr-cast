@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { UserError } from '../bin/lib/errors.mjs';
-import { downloadChecked } from '../bin/lib/tiny-voca.mjs';
+import { downloadChecked } from '../bin/lib/download.mjs';
 import { ensureVoiceover } from '../bin/lib/voice.mjs';
 import { resolveVoice } from '../bin/lib/voices.mjs';
 import { settingsArgs, settingsFrom } from '../bin/lib/settings.mjs';
@@ -62,7 +62,10 @@ test('a voice is engine:name, and a Kitten or Kokoro voice reads as the closest 
     () => resolveVoice({ engine: 'tiny-voca', voice: 'kokoro:af_heart' }),
     /is a kokoro voice, but --engine is tiny-voca/,
   );
-  assert.throws(() => resolveVoice({ engine: 'espeak' }), /--engine must be one of tiny-voca \(got "espeak"\)/);
+  assert.throws(
+    () => resolveVoice({ engine: 'espeak' }),
+    /--engine must be one of tiny-voca, chatterbox \(got "espeak"\)/,
+  );
   assert.throws(() => resolveVoice({ voice: 'nope' }), /unknown voice "nope"; tiny-voca has f2, m2/);
 });
 
@@ -103,15 +106,15 @@ test('mr-cast voices lists the engine with its download, then its voices, markin
   assert.equal(before[0], 'tiny-voca · tiny-voca (n4ze3m, 4.5M parameters) · downloads about 27 MB on first use');
   assert.equal(
     before[1],
-    '  tiny-voca:f2   female, American English (the model card says it sounds younger than intended)',
+    '  tiny-voca:f2     female, American English (the model card says it sounds younger than intended)',
   );
-  assert.equal(before[2], '  tiny-voca:m2   male, American English (default)');
+  assert.equal(before[2], '  tiny-voca:m2     male, American English (default)');
   assert.equal(run('init', '--title', 'Voices', '--voice', 'f2').status, 0);
   assert.ok(
     run('voices')
       .stdout.split('\n')
       .includes(
-        '  tiny-voca:f2   female, American English (the model card says it sounds younger than intended) (last chosen)',
+        '  tiny-voca:f2     female, American English (the model card says it sounds younger than intended) (last chosen)',
       ),
   );
   assert.equal(run('voices', '--out', path.join(home, 'x.wav')).stderr, 'mr-cast: --out needs --sample\n');
@@ -208,7 +211,7 @@ const pinned = (text) => ({
   sha256: crypto.createHash('sha256').update(text).digest('hex'),
 });
 
-test('a download gives up after a silence, not after a total time, and leaves no partial file', async () => {
+test('a download gives up after a silence, not after a total time, and keeps what arrived to resume', async () => {
   const dir = tmp();
   const steady = await slowServer({ chunks: ['a', 'b', 'c', 'd', 'e', 'f'], gapMs: 100 });
   await downloadChecked(steady.url, dir, pinned('abcdef'), { idleMs: 300 });
@@ -221,7 +224,8 @@ test('a download gives up after a silence, not after a total time, and leaves no
     /model\.onnx sent nothing for 0\.3 s/,
   );
   stalled.close();
-  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.deepEqual(fs.readdirSync(dir), ['model.onnx.part'], 'the next download asks for the rest');
+  assert.equal(fs.readFileSync(path.join(dir, 'model.onnx.part'), 'utf8'), 'a');
 });
 
 test('a body that fails before its first byte leaves no empty partial file behind', async () => {

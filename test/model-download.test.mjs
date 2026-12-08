@@ -71,7 +71,7 @@ test('prune sees the voice model download in progress and will not delete the mo
     /not pruning anything: cache:tiny-voca is in use, mr-cast pid \d+ is downloading into it/,
   );
   await hub.close();
-  assert.match((await voicing).message, /could not get the voice model/);
+  assert.match((await voicing).message, /could not get the tiny-voca voice model/);
 });
 
 test("an edit that stops play's voicing leaves the model download running, and the next voicing waits on that one", async () => {

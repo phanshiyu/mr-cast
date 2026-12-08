@@ -1,8 +1,11 @@
-//! `mr-cast-engine voice`: speaks clips with tiny-voca (docs/adr/0046-tiny-voca-voice.md).
+//! `mr-cast-engine voice`: speaks clips with tiny-voca (docs/adr/0046-tiny-voca-voice.md), or with Chatterbox Turbo
+//! when the job asks (voice_chatterbox.rs, docs/adr/0055).
 //!
-//!   mr-cast-engine voice --model-dir <dir> --job job.json [--parent-pipe yes]
+//!   mr-cast-engine voice --model-dir <tiny-voca dir> --job job.json [--parent-pipe yes]
 //!
-//! job.json is `{"clips": [{"text", "voice": "f2" | "m2", "speed", "out": "<file.wav>"}]}`. Each clip is read as
+//! job.json is `{"clips": [{"text", "voice": "f2" | "m2", "speed", "out": "<file.wav>"}]}`, and for Chatterbox
+//! also `"speaker": "chatterbox", "chatterbox": {"model", "runtime", "voice"}` with the voice `demo`; tiny-voca still
+//! times its words. Unknown fields are refused, so an engine older than the CLI fails instead of guessing. Each clip is read as
 //! tiny-voca's `speak_text` reads a text: a full stop added when it ends without a mark, then sentence by sentence,
 //! a sentence too long for one call cut after commas and then between words, a sentence with nothing to say
 //! skipped, and the whole clip scaled down when it peaks above 0.99. Its text goes through the dizione port
@@ -31,9 +34,9 @@ use tract_onnx::model::ParsingContext;
 use tract_onnx::pb::{AttributeProto, NodeProto, attribute_proto::AttributeType};
 
 /// The loudest sample a clip keeps, as tiny-voca's `limit_peak`.
-const PEAK: f32 = 0.99;
+pub const PEAK: f32 = 0.99;
 /// A clip with nothing the model can say is this much silence, so it still has a length.
-const SILENT_SECONDS: f64 = 0.3;
+pub const SILENT_SECONDS: f64 = 0.3;
 /// tiny-voca at its own speed 1 reads at about 5.4 syllables a second, faster than a person explaining something
 /// (about 4.6); the pace's speed 1 asks the model for this.
 const MODEL_SPEED: f32 = 0.8;
@@ -206,7 +209,7 @@ pub fn words(text: &str) -> Vec<&str> {
 }
 
 /// tiny-voca's `finished`, on the words: a full stop after the last word when the text ends without a mark.
-fn finish(words: &mut [String]) {
+pub fn finish(words: &mut [String]) {
     let Some(last) = words.last_mut() else { return };
     let marked = if last.chars().any(char::is_alphanumeric) {
         last.trim_end_matches(CLOSING).chars().last().is_some_and(|c| ".!?…,;:".contains(c))
@@ -225,7 +228,7 @@ fn cuts(pattern: &Regex, joined: &str) -> Vec<usize> {
 
 /// tiny-voca's `sentences`: word ranges of `words`, each with whether it has anything to say (a part without a
 /// letter or a digit is skipped, as tiny-voca drops it).
-fn sentences(words: &[String]) -> Vec<(std::ops::Range<usize>, bool)> {
+pub fn sentences(words: &[String]) -> Vec<(std::ops::Range<usize>, bool)> {
     let joined = words.join(" ");
     let mut bounds = cuts(&SENTENCE_END, &joined);
     bounds.push(words.len());
@@ -242,7 +245,7 @@ fn sentences(words: &[String]) -> Vec<(std::ops::Range<usize>, bool)> {
 }
 
 /// tiny-voca's `shorter`: cut after commas and the like, else in two between words; None for a single word.
-fn shorter(range: std::ops::Range<usize>, words: &[String]) -> Option<Vec<std::ops::Range<usize>>> {
+pub fn shorter(range: std::ops::Range<usize>, words: &[String]) -> Option<Vec<std::ops::Range<usize>>> {
     let piece = &words[range.clone()];
     let mut bounds = cuts(&CLAUSE_END, &piece.join(" "));
     if !bounds.is_empty() {
@@ -416,7 +419,7 @@ impl Voice {
 }
 
 /// 16-bit mono PCM, written to `<file>.tmp-<pid>` and renamed, so a half-written clip is never under its name.
-fn write_wav(path: &Path, samples: &[f32], rate: u32) -> Result<(), String> {
+pub fn write_wav(path: &Path, samples: &[f32], rate: u32) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.tmp-{}", path.display(), std::process::id()));
     let spec =
         hound::WavSpec { channels: 1, sample_rate: rate, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
@@ -432,11 +435,24 @@ fn write_wav(path: &Path, samples: &[f32], rate: u32) -> Result<(), String> {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Job {
     clips: Vec<JobClip>,
+    #[serde(default)]
+    speaker: Speaker,
+    chatterbox: Option<crate::voice_chatterbox::Files>,
+}
+
+#[derive(Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum Speaker {
+    #[default]
+    TinyVoca,
+    Chatterbox,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct JobClip {
     text: String,
     voice: String,
@@ -457,6 +473,14 @@ pub fn command(f: &HashMap<String, String>) -> Result<(), String> {
         });
     }
     let voice = Voice::load(&dir)?;
+    if job.speaker == Speaker::Chatterbox {
+        let files = job.chatterbox.as_ref().ok_or("a chatterbox job names its files under \"chatterbox\"")?;
+        if let Some(clip) = job.clips.iter().find(|c| c.voice != "demo") {
+            return Err(format!("chatterbox has no voice {:?}; it has demo", clip.voice));
+        }
+        let clips: Vec<(String, &Path)> = job.clips.iter().map(|c| (c.text.clone(), c.out.as_path())).collect();
+        return crate::voice_chatterbox::clips(&voice, files, &clips);
+    }
     let total = job.clips.len();
     eprintln!("progress 0/{total}");
     let (tx, rx) = mpsc::channel::<Result<String, String>>();

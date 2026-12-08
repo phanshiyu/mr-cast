@@ -80,9 +80,9 @@ Several runs can render at once, in one repository or in several, and they share
 | --- | --- |
 | `--audience preread` | Makes a [pre-read](storyboard.md#pre-read): no code on screen, and the reading order in `reading.md`. |
 | `--pace slower\|normal\|faster` | The voice's speed and the pauses around it. The default is `normal`. |
-| `--speed x` | The voice's speed alone, from 0.5 to 2. It overrides the speed that `--pace` sets. |
-| `--voice engine:name` | The voice: `tiny-voca:m2` (the default) or `tiny-voca:f2`. A name alone, such as `f2`, works too. `mr-cast voices` lists them. |
-| `--engine tiny-voca` | The voice engine. Alone, it picks its default voice, `tiny-voca:m2`. |
+| `--speed x` | The voice's speed alone, from 0.5 to 2. It overrides the speed that `--pace` sets. Chatterbox speaks at its own speed and refuses it. |
+| `--voice engine:name` | The voice: `tiny-voca:m2` (the default), `tiny-voca:f2`, or `chatterbox:demo` ([ADR 55](adr/0055-chatterbox-turbo-voice-option.md)), more natural but about as slow to voice as the video is long, with a 0.5 GB download on first use. A name alone, such as `f2`, works too. `mr-cast voices` lists them. |
+| `--engine tiny-voca\|chatterbox` | The voice engine. Alone, it picks its default voice, such as `tiny-voca:m2`. |
 | `--no-voice` | A silent walkthrough, with subtitles timed for reading. |
 
 `--audience` also accepts `familiar`, `new` and `overview`, and these commands also accept `--simple`, so skills from before 0.25 keep working. All four make the plain video, the same as no flag. Any other `--audience` value is an error.
@@ -154,6 +154,7 @@ Each scene names its topic in `topic`, and the storyboard records the picks it w
 | `video:<run>/<file>.mp4` | A rendered video. `<run>` is a run name, or `.` or `explain/<name>` for 0.11 data. |
 | `stills:<run>`, `audio:<run>` | A run's PNG stills, or its voice clips and `voiceover.json`. `still` and `voice` make them again. |
 | `cache:tiny-voca` | The voice model (about 27 MB). The next voice-over downloads it again. |
+| `cache:chatterbox` | The Chatterbox voice model and onnxruntime (about 0.5 GB). The next Chatterbox voice-over downloads them again. |
 | `cache:kitten`, `cache:models` | The Kitten and Kokoro voice models older versions spoke with; listed only when they are still there. Nothing needs them now, so delete them. |
 | `cache:bundle`, `cache:remotion` | The player bundle and the browser (about 580 MB) that older versions used to draw videos; listed only when they are still there. Nothing needs them now, so delete them. |
 

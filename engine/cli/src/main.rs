@@ -15,6 +15,7 @@ mod h264;
 mod mp4;
 mod sheet;
 mod voice;
+mod voice_chatterbox;
 
 use mrc_core::model::{Picture, Props};
 use mrc_core::{Project, render_frame, timing};

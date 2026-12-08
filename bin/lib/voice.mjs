@@ -1,13 +1,16 @@
 // Voice-over: one clip per distinct spoken text (a scene's narration or a code step's `say`), cached in
-// .mr-cast/audio under its narrationKey, spoken by tiny-voca in the engine (bin/lib/tiny-voca.mjs).
+// .mr-cast/audio under its narrationKey, spoken in the engine by tiny-voca (bin/lib/tiny-voca.mjs) or Chatterbox
+// (bin/lib/chatterbox.mjs).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { spokenTexts } from '../../shared/timing.mjs';
 import { PACES, clipFor, narrationKey } from '../../shared/voice.mjs';
 import { UserError } from './errors.mjs';
+import { cacheDir, cacheLock } from './cache.mjs';
+import { chatterboxJob } from './chatterbox.mjs';
 import { removeDeadPartials, withLock } from './lock.mjs';
-import { TINY_VOCA_REPO, downloadTinyVoca, hubUrl, speakClips } from './tiny-voca.mjs';
+import { speakClips } from './tiny-voca.mjs';
 import { ENGINES, voiceParts } from './voices.mjs';
 
 const VOICEOVER_FILE = 'voiceover.json';
@@ -18,10 +21,12 @@ const CLIP_SRC = /^audio\/[0-9a-f]{8}\.wav$/;
 const OWNED_FILE = /^[0-9a-f]{8}\.wav(\.tmp-\d+)?$/;
 
 /**
- * Which reading of the voice a clip was made with. Bump it when the engine reads differently (0.32: slower, with a
- * breath between sentences), so clips made before are voiced again.
+ * Which reading of `voice` a clip of it is made with: its engine's take (voices.mjs). A voice of an engine before
+ * these (Kitten, Kokoro) reads as tiny-voca, as resolveVoice reads it.
  */
-const TAKE = 2;
+const takeOf = (voice) => (ENGINES[voiceParts(voice ?? '').engine] ?? ENGINES['tiny-voca']).take;
+/** The speed `voice` is spoken at for the pace's `speed`: an engine with a fixed speed is always 1. */
+export const speedFor = (voice, speed) => (ENGINES[voiceParts(voice ?? '').engine]?.fixedSpeed ? 1 : speed);
 const MIN_SPEED = 0.5;
 const MAX_SPEED = 2;
 const isSpeed = (n) => Number.isFinite(n) && n >= MIN_SPEED && n <= MAX_SPEED;
@@ -72,8 +77,9 @@ export function readVoiceover(dataDir) {
   const clips = {};
   for (const [key, clip] of Object.entries(raw.clips)) {
     if (!CLIP_SRC.test(clip?.src) || !Number.isFinite(clip.seconds) || clip.seconds <= 0) continue;
-    if (clip.take !== TAKE) continue;
-    clips[key] = { src: clip.src, seconds: clip.seconds, take: TAKE };
+    const take = takeOf(typeof clip.voice === 'string' ? clip.voice : raw.voice);
+    if (clip.take !== take) continue;
+    clips[key] = { src: clip.src, seconds: clip.seconds, take };
     if (typeof clip.voice === 'string' && isSpeed(clip.speed))
       Object.assign(clips[key], { voice: clip.voice, speed: clip.speed });
     if (Array.isArray(clip.sentences) && clip.sentences.every(isSentence))
@@ -92,19 +98,16 @@ export function readVoiceover(dataDir) {
 const waitingFor = (what) => (pid) =>
   console.error(`mr-cast: waiting for another mr-cast (pid ${pid}) to finish ${what} the voice model`);
 
-const loadFailure = (err) => {
-  const { mb, dir } = ENGINES['tiny-voca'];
+const loadFailure = (name, err) => {
+  const { mb, dir, source } = ENGINES[name];
   return new UserError(
-    `could not get the voice model (${err.message}); its first use downloads about ${mb} MB from ${hubUrl().replace(/^https?:\/\//, '')}/${TINY_VOCA_REPO} into ${dir()}`,
+    `could not get the ${name} voice model (${err.message}); its first use downloads about ${mb} MB from ${source()} into ${dir()}`,
   );
 };
 
-/**
- * Downloads the voice model, each file checked against its pinned sha256, under the engine's lock so two processes
- * share one download and prune does not delete it meanwhile. Play runs it where an edit does not stop it.
- */
-export async function downloadVoice(_voice, onProgress) {
-  const engine = ENGINES['tiny-voca'];
+/** Downloads one engine's files, under its lock, unless they are all there. */
+async function downloadEngine(name, onProgress) {
+  const engine = ENGINES[name];
   if (engine.downloaded()) return;
   const dir = engine.dir();
   try {
@@ -114,14 +117,25 @@ export async function downloadVoice(_voice, onProgress) {
       async () => {
         removeDeadPartials(dir);
         if (engine.downloaded()) return;
-        onProgress?.({ type: 'download', engine: 'tiny-voca', mb: engine.mb, cacheDir: dir });
-        await downloadTinyVoca(dir);
+        onProgress?.({ type: 'download', engine: name, mb: engine.mb, cacheDir: dir });
+        await engine.download();
       },
       waitingFor('downloading'),
     );
   } catch (err) {
-    throw err instanceof UserError ? err : loadFailure(err);
+    throw err instanceof UserError ? err : loadFailure(name, err);
   }
+}
+
+/**
+ * Downloads what `voice` speaks with: its engine's model and the engines it needs (Chatterbox times its words with
+ * tiny-voca), each file checked against its pinned sha256, under each engine's lock so two processes share one download
+ * and prune does not delete it meanwhile. Play runs it where an edit does not stop it.
+ */
+export async function downloadVoice(voice, onProgress) {
+  const { engine } = voiceParts(voice ?? '');
+  const name = Object.hasOwn(ENGINES, engine) ? engine : 'tiny-voca';
+  for (const needed of [...ENGINES[name].requires, name]) await downloadEngine(needed, onProgress);
 }
 
 /** Voices `texts` ([{ text, out }]) in `voice` at `speed`; each clip's { seconds, sentences } goes to `onClip(i, ...)`. */
@@ -130,8 +144,18 @@ async function speak(texts, voice, speed, onClip, onProgress) {
   if (!Object.hasOwn(ENGINES, engine) || !Object.hasOwn(ENGINES[engine].voices, name))
     throw new UserError(`unknown voice "${voice}"; \`mr-cast voices\` lists them`);
   await downloadVoice(voice, onProgress);
-  const clips = texts.map(({ text, out }) => ({ text, voice: name, speed, out }));
-  await speakClips(ENGINES[engine].dir(), clips, { onClip: (r) => onClip(r.clip, r) });
+  const clips = texts.map(({ text, out }) => ({ text, voice: name, speed: speedFor(voice, speed), out }));
+  const onLine = (r) => onClip(r.clip, r);
+  if (engine !== 'chatterbox') {
+    await speakClips(ENGINES[engine].dir(), clips, { onClip: onLine });
+    return;
+  }
+  // One Chatterbox voicing at a time on the machine: one already takes about 1 GB and every core.
+  await withLock(
+    cacheLock('chatterbox-voicing'),
+    () => speakClips(ENGINES['tiny-voca'].dir(), clips, { onClip: onLine, job: chatterboxJob(cacheDir('chatterbox')) }),
+    (pid) => console.error(`mr-cast: waiting for another mr-cast (pid ${pid}) to finish voicing with chatterbox`),
+  );
 }
 
 const roundMs = (seconds) => Math.round(seconds * 1000) / 1000;
@@ -150,7 +174,9 @@ function writeAtomic(file, data) {
  * chooses the voice or pace. Clips of the same text in another voice or at another speed stay, so a command
  * with other flags, or a player still playing them, finds them there.
  */
-export async function ensureVoiceover({ dataDir, storyboard, voice: chosen, pace: { speed, pauses }, onProgress }) {
+export async function ensureVoiceover({ dataDir, storyboard, voice: chosen, pace, onProgress }) {
+  const { pauses } = pace;
+  const speed = speedFor(chosen, pace.speed);
   const previous = readVoiceover(dataDir);
   const texts = storyboard.scenes.flatMap(spokenTexts);
   const onDisk = (clip) => fs.existsSync(path.join(dataDir, clip.src));
@@ -177,7 +203,7 @@ export async function ensureVoiceover({ dataDir, storyboard, voice: chosen, pace
       speed,
       (i, { seconds, sentences }) => {
         const { key, text, src } = todo[i];
-        clips[key] = { src, seconds, sentences, voice: chosen, speed, take: TAKE };
+        clips[key] = { src, seconds, sentences, voice: chosen, speed, take: takeOf(chosen) };
         // The clips so far, so a player already open can voice the scenes they cover while the rest are made, and a
         // voicing stopped for a newer edit keeps them.
         const partial = { voice: chosen, speed, pauses, clips: { ...clips } };
