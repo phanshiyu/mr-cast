@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateStoryboard } from '../bin/lib/validate.mjs';
 import { missingGlyphs } from '../bin/lib/validate-glyphs.mjs';
+import { walkStates } from '../shared/state-steps.mjs';
 
 const check = (...scenes) => validateStoryboard({ title: 'Fixes', scenes }, {}, { mode: 'explain' });
 const has = (list, text) =>
@@ -34,7 +35,7 @@ test('joiners, variation selectors and spaces are not reported as missing', () =
 });
 
 test('a text step shows and hides an "a-b" range of items, as hidden takes one', async () => {
-  const { errors } = await check({
+  const scene = {
     type: 'text',
     headline: 'Six parts',
     items: ['one', 'two', 'three', 'four'],
@@ -44,8 +45,13 @@ test('a text step shows and hides an "a-b" range of items, as hidden takes one',
       { show: ['2-3'], say: 'The last two.' },
       { hide: ['2-3'], focus: 0, say: 'Gone again.' },
     ],
-  });
-  assert.deepEqual(errors, []);
+  };
+  assert.deepEqual((await check(scene)).errors, []);
+  const both = { 'b:2': true, 'b:3': true };
+  assert.deepEqual(
+    walkStates(scene).states.map((s) => s.hidden),
+    [both, {}, both],
+  );
 });
 
 test('a terminal without steps whose narration is too short for its entries is warned about', async () => {

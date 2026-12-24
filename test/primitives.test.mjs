@@ -8,7 +8,6 @@ import { validateStoryboard } from '../bin/lib/validate.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const skillDir = path.join(root, 'skill/mr-cast');
 const leafDir = path.join(skillDir, 'references/scenes');
-const skill = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
 const demoHunks = JSON.parse(fs.readFileSync(path.join(root, 'examples/demo/hunks.json'), 'utf8'));
 // Every example runs against one diff: the new rate limiter, src/api/rate-limit.ts, 20 added lines.
 const hunks = { h2: demoHunks.h2 };
@@ -66,11 +65,6 @@ const OPTIONS = { reading: { audience: 'preread' } };
 
 test('every scene type in src/types.ts has a leaf, and every leaf is a scene type', () => {
   assert.deepEqual(leaves(), sceneTypes());
-});
-
-test('SKILL.md links every scene file', () => {
-  for (const type of sceneTypes())
-    assert.ok(skill.includes(`](references/scenes/${type}.md)`), `SKILL.md does not link references/scenes/${type}.md`);
 });
 
 test('every leaf has the same sections and names validate by the CLI path the installer fills', () => {

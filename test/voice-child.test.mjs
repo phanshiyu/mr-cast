@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,7 +51,12 @@ test('an aborted voicing stops its child and returns null', async () => {
 
 test('after stopVoicing, a later voicing starts no child and returns null', async () => {
   stopVoicing();
-  const started = Date.now();
-  assert.equal(await ensureVoiceoverInChild(voicedRun(1)), null);
-  assert.ok(Date.now() - started < 50, 'returned without forking');
+  let started = 0;
+  const hook = createHook({ init: (_id, type) => (started += type === 'PROCESSWRAP' ? 1 : 0) }).enable();
+  try {
+    assert.equal(await ensureVoiceoverInChild(voicedRun(1)), null);
+  } finally {
+    hook.disable();
+  }
+  assert.equal(started, 0);
 });

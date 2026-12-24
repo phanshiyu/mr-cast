@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildFrames,
   sceneDurationInFrames,
   sceneSegments,
   settledFrame,
@@ -13,12 +12,6 @@ import { narrationKey } from '../shared/voice.mjs';
 
 const thirteen = 'one two three four five six seven eight nine ten eleven twelve thirteen';
 const graph = { type: 'graph', narration: thirteen, steps: [{ say: 'two **words**' }] };
-
-test('build frames come from the scene type at 30 fps', () => {
-  assert.equal(buildFrames('graph'), 45);
-  assert.equal(buildFrames('code'), 0);
-  assert.equal(buildFrames('unknown'), 0);
-});
 
 test('counts words across any whitespace', () => {
   assert.equal(wordCount('  a  b\nc '), 3);

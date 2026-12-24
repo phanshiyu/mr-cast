@@ -97,6 +97,7 @@ test('memory arrows between objects that point at each other never pass behind a
     };
     const source = layout.row.get(key).card;
     const { lines } = memoryBoxes(layout, alone);
+    assert.ok(lines.length > 0, `${key} has no arrow`);
     return layout.cards
       .filter((c) => c !== source && lines.some((p) => inside(p, c)))
       .map((c) => `${key} behind ${c.key}`);
