@@ -63,3 +63,4 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0053](0053-ci-builds-each-output-once.md) | CI builds the engine and the player once per run, and reuses them while their sources are unchanged | Accepted |
 | [0054](0054-every-video-is-drawn-step-by-step.md) | Every video is drawn by hand, step by step, unless the user asks for slides | Accepted |
 | [0055](0055-chatterbox-turbo-voice-option.md) | Chatterbox Turbo as a second voice, run by onnxruntime that is downloaded with it | Accepted |
+| [0056](0056-supply-chain-rules.md) | Wait a week for a release, ship users the tree CI tested, and publish from a job that runs nothing else | Accepted |
