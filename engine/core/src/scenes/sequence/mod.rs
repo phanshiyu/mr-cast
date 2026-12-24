@@ -173,6 +173,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                     o.iter().map(|b| if b.y >= layout.lifeline_top { b.translate(0.0, -stop) } else { *b }).collect()
                 }),
                 lines: Vec::new(),
+                texts: Vec::new(),
             };
             MarkTargets { shifts: on_messages[k], ..stage.targets(&moved, box_size) }
         })

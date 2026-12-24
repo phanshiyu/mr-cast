@@ -563,6 +563,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                 boxes: boxes.boxes.iter().map(|(k, b)| (k.clone(), b.translate(0.0, -stop))).collect(),
                 obstacles: boxes.obstacles.as_ref().map(|o| o.iter().map(|b| b.translate(0.0, -stop)).collect()),
                 lines: Vec::new(),
+                texts: Vec::new(),
             };
             MarkTargets { shifts: true, ..stage.targets(&moved, (bw, bh)) }
         })
