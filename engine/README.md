@@ -43,7 +43,7 @@ engine/
                          media.rs: what image, svg, mermaid and map share (picture downscale, resvg, svg_boxes)
     tests/js_fixtures.rs timing, speech, text fitting, springs and easings against the JS's own outputs
     tests/marks_geometry.rs  pen and ink geometry against src/utils/penGeometry.ts and inkGeometry.ts
-  cli/                   mr-cast-engine: render, still, sheet, probe
+  cli/                   mr-cast-engine: render, still, sheet, check, probe
     src/encode.rs        repeats, runs of frames per core, rendering and encoding in rounds, yuv420p
     src/h264.rs          OpenH264 (openh264-sys2, built from source): one encoder per run, samples as MP4 wants them
     src/aac.rs           FDK AAC (fdk-aac-sys, built from source): the voice-over as AAC-LC, and back for checks

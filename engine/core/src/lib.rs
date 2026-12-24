@@ -46,22 +46,27 @@ pub struct Project {
     sources: Vec<Option<textfit::Fit>>,
     /// Each scene's "illustrative" tag, for a scene that sketches rather than shows real data.
     sketches: Vec<Option<textfit::Fit>>,
+    /// What a viewer could not read, by scene index, found while the scenes were laid out.
+    pub problems: Vec<(usize, String)>,
 }
 
 impl Project {
     pub fn new(props: Props) -> Project {
         look::set_board(props.storyboard.look.as_deref() == Some("board"));
         let timeline = timing::timeline(&props.storyboard.scenes, props.voiceover.as_ref());
+        let mut problems = Vec::new();
         let scenes: Vec<Box<dyn SceneView>> = timeline
             .iter()
             .map(|t| {
-                scenes::prepare(&SceneInput {
+                let (scene, found) = scenes::prepare_checked(&SceneInput {
                     scene: &props.storyboard.scenes[t.index],
                     index: t.index,
                     props: &props,
                     duration: t.duration,
                     segments: &t.segments,
-                })
+                });
+                problems.extend(found.into_iter().map(|p| (t.index, p)));
+                scene
             })
             .collect();
         // Only a pre-read reads `from`: any other video shows the code itself.
@@ -72,7 +77,8 @@ impl Project {
             .map(|s| if props.preread { chrome::shell::source_line(s, &props.hunks) } else { None })
             .collect();
         let sketches = props.storyboard.scenes.iter().map(chrome::shell::illustrative).collect();
-        Project { props, timeline, scenes, sources, sketches }
+        problems.dedup();
+        Project { props, timeline, scenes, sources, sketches, problems }
     }
 
     pub fn from_json(json: &str) -> Result<Project, String> {

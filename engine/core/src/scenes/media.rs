@@ -225,6 +225,102 @@ pub fn svg_local_boxes(svg: &str, ids: &[String], size: (f64, f64)) -> Vec<Optio
         .collect()
 }
 
+/// The box of everything resvg draws of SVG markup, in its root's user units; None when it draws nothing.
+pub fn svg_painted(svg: &str) -> Option<(f64, f64, f64, f64)> {
+    let tree = resvg::usvg::Tree::from_str(svg, &svg_options()).ok()?;
+    if !tree.root().has_children() {
+        return None;
+    }
+    let b = tree.root().abs_bounding_box()?;
+    Some((b.x() as f64, b.y() as f64, b.width() as f64, b.height() as f64))
+}
+
+/// What is on screen in a drawing, for notes to keep off: each run of words, each shape, and points along each open
+/// line. A panel, a large closed shape with things inside it, counts as its four edges, so a note may go inside.
+#[derive(Default)]
+pub struct SvgClutter {
+    pub texts: Vec<(f64, f64, f64, f64)>,
+    /// Each of `texts`' words and the size, in the root's units, of its smallest run.
+    pub words: Vec<(String, f64)>,
+    pub shapes: Vec<(f64, f64, f64, f64)>,
+    pub lines: Vec<(f64, f64)>,
+}
+
+/// How large a closed shape is, in user units, before it may count as a panel; and how thick its edges count as.
+const PANEL: (f64, f64) = (150.0, 80.0);
+const EDGE: f64 = 6.0;
+/// The spacing of the points along an open line.
+const LINE_STEP: f64 = 20.0;
+
+pub fn svg_clutter(svg: &str) -> SvgClutter {
+    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &svg_options()) else { return SvgClutter::default() };
+    let mut out = SvgClutter::default();
+    let mut closed = Vec::new();
+    clutter_of(tree.root(), &mut out, &mut closed);
+    let inner: Vec<(f64, f64, f64, f64)> = out.texts.iter().chain(&closed).copied().collect();
+    let within = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
+        a.0 >= b.0 - 1.0 && a.1 >= b.1 - 1.0 && a.0 + a.2 <= b.0 + b.2 + 1.0 && a.1 + a.3 <= b.1 + b.3 + 1.0
+    };
+    for &(x, y, w, h) in &closed {
+        let panel = w >= PANEL.0
+            && h >= PANEL.1
+            && inner.iter().filter(|i| within(i, &(x, y, w, h)) && i.2 * i.3 < w * h / 2.0).count() >= 2;
+        if panel {
+            out.shapes.extend([
+                (x, y, w, EDGE),
+                (x, y + h - EDGE, w, EDGE),
+                (x, y, EDGE, h),
+                (x + w - EDGE, y, EDGE, h),
+            ]);
+        } else {
+            out.shapes.push((x, y, w, h));
+        }
+    }
+    out
+}
+
+fn clutter_of(group: &resvg::usvg::Group, out: &mut SvgClutter, closed: &mut Vec<(f64, f64, f64, f64)>) {
+    use resvg::usvg::Node;
+    use resvg::usvg::tiny_skia_path::PathSegment;
+    let box_of = |b: resvg::usvg::Rect| (b.x() as f64, b.y() as f64, b.width() as f64, b.height() as f64);
+    for node in group.children() {
+        match node {
+            Node::Group(g) if g.opacity().get() > 0.05 => clutter_of(g, out, closed),
+            Node::Text(t) => {
+                let tf = t.abs_transform();
+                let scale = f64::from((tf.sx * tf.sy - tf.kx * tf.ky).abs().sqrt());
+                let spans = t.chunks().iter().flat_map(|c| c.spans());
+                let size = spans.map(|s| f64::from(s.font_size().get()) * scale).fold(f64::INFINITY, f64::min);
+                let words: String = t.chunks().iter().map(|c| c.text()).collect::<Vec<_>>().join(" ");
+                out.texts.push(box_of(t.abs_bounding_box()));
+                out.words.push((words.trim().to_string(), size));
+            }
+            Node::Image(i) => out.shapes.push(box_of(i.abs_bounding_box())),
+            Node::Path(p) if p.is_visible() => {
+                let Some(b) = p.abs_bounding_box().map(box_of) else { continue };
+                let open = p.fill().is_none() && !p.data().segments().any(|s| matches!(s, PathSegment::Close));
+                if !open {
+                    closed.push(b);
+                    continue;
+                }
+                let tf = p.abs_transform();
+                let points = p.data().points();
+                for w in points.windows(2) {
+                    let (mut a, mut z) = (w[0], w[1]);
+                    tf.map_point(&mut a);
+                    tf.map_point(&mut z);
+                    let steps = (f64::from((z.x - a.x).hypot(z.y - a.y)) / LINE_STEP).ceil().max(1.0) as usize;
+                    for i in 0..=steps {
+                        let t = i as f32 / steps as f32;
+                        out.lines.push((f64::from(a.x + (z.x - a.x) * t), f64::from(a.y + (z.y - a.y) * t)));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Where resvg lays out an element: its box, and when it is mostly one stroked line (a line, polyline, open path, or
 /// a group of them with little else, such as an arrow with its head), the point halfway along its longest line and the
 /// line's direction there (x, y, radians).

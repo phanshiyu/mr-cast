@@ -16,7 +16,7 @@ use crate::camera::View;
 use crate::chrome::callout::HeaderCallout;
 use crate::chrome::callout::header_box;
 use crate::chrome::shell::{Aside, Shell};
-use crate::marks::geometry::{Bx, Pt, SPINE_MARK, Spine};
+use crate::marks::geometry::{Bx, Pt, SPINE_MARK, Spine, overlap, union};
 use crate::marks::{MarkTargets, NoRefs, Pen, Refs};
 use crate::rough;
 use crate::states::{ClosureModel, SceneState, StateFrame, TintMix, walk_states};
@@ -249,10 +249,14 @@ struct Svg {
     callout: Option<HeaderCallout>,
     box_w: f64,
     box_h: f64,
+    /// Where the drawing lands in the content box: the scale, and where its origin goes.
+    stage: (f64, f64, f64),
     pairs: Mutex<HashMap<(String, String), Option<Arc<PairedShape>>>>,
     pen: Pen,
     /// The words each element goes by, by key: its label, its own text, and its id read as words.
     names: HashMap<String, Vec<String>>,
+    /// What a viewer could not read.
+    problems: Vec<String>,
 }
 
 struct Draw<'a> {
@@ -970,6 +974,10 @@ impl Svg {
 }
 
 impl SceneView for Svg {
+    fn problems(&self) -> Vec<String> {
+        self.problems.clone()
+    }
+
     fn draw(&self, f: &Frame, dl: &mut crate::display::DisplayList) {
         let sf = StateFrame::at(&self.states, f.segments, f.frame);
         let focus = FocusSpotlight::borrowed(&self.targets, f.segments, f.frame);
@@ -1013,7 +1021,7 @@ impl Svg {
         view: Option<View>,
         rough: bool,
     ) -> (String, (f64, f64, f64, f64)) {
-        let (scale, left, top) = stage(self.drawing.view_box, self.box_w, self.box_h);
+        let (scale, left, top) = self.stage;
         let k = sf.step;
         let traces = self.trace_progress(sf, segments, k, frame, scale);
         let spans = self.span_progress(sf, segments, k, frame);
@@ -1141,10 +1149,48 @@ impl Svg {
         self.markup(&sf, &focus, end, segments, None, false).0
     }
 
+    /// A warning for the labels that draw too small to read, each counted at its smallest on screen.
+    fn too_small(&self, segments: &[crate::timing::Segment]) -> Option<String> {
+        let mut smallest: HashMap<String, f64> = HashMap::new();
+        for (n, segment) in segments.iter().enumerate().take(self.states.len()) {
+            let clutter = media::svg_clutter(&self.settled(n, segments));
+            let view = self.pen.view(segment.from + segment.duration - 1.0, segments);
+            let zoom = view.map_or(1.0, |v| v.zoom);
+            for (&(x, y, w, h), (words, size)) in clutter.texts.iter().zip(&clutter.words) {
+                let seen = view.is_none_or(|v| {
+                    let (vw, vh) = (self.box_w / zoom, self.box_h / zoom);
+                    let shown = Bx::new(v.x - vw / 2.0, v.y - vh / 2.0, vw, vh);
+                    overlap(&shown, &Bx::new(x - BLEED, y - BLEED, w, h)) > 0.0
+                });
+                if seen && !words.is_empty() {
+                    let px = smallest.entry(words.clone()).or_insert(f64::INFINITY);
+                    *px = px.min(size * zoom);
+                }
+            }
+        }
+        let small: Vec<(&String, f64)> =
+            smallest.iter().map(|(w, &px)| (w, px)).filter(|&(_, px)| px < BOARD_READABLE_PX - 0.5).collect();
+        let (words, px) = small.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)))?;
+        let words: String = words.chars().take(40).collect();
+        let others = match small.len() - 1 {
+            0 => " draws".into(),
+            1 => " and 1 other label draw".into(),
+            n => format!(" and {n} other labels draw"),
+        };
+        // Rounded up, so that making it that much larger is enough.
+        let larger = (BOARD_READABLE_PX / px * 10.0).ceil() / 10.0;
+        Some(format!(
+            "svg: \"{words}\"{others} under {BOARD_READABLE_PX} px tall on the board, the smallest at {px:.0} px, too \
+             small to read in a small player; make its font-size {larger:.1} times larger, shrink the viewBox, or zoom \
+             the camera in on it"
+        ))
+    }
+
     /// The box of every element with an id where step k leaves the drawing, by item key ("s:<id>"), in the content
     /// box (`svgTargets`).
     fn targets_at(&self, k: usize, segments: &[crate::timing::Segment]) -> MarkTargets {
         let svg = self.settled(k + 1, segments);
+        let clutter = crate::look::board().then(|| media::svg_clutter(&svg));
         let mut ids = Vec::new();
         collect_ids(&self.drawing.root, &mut ids);
         let named: Vec<String> = ids.iter().map(|id| format!("{}{id}", self.prefix)).collect();
@@ -1158,7 +1204,70 @@ impl Svg {
             }
             boxes.push((key, Bx::new(x - BLEED, y - BLEED, w, h)));
         }
-        MarkTargets { spines, ..MarkTargets::new(boxes, Bx::new(0.0, 0.0, self.box_w, self.box_h)) }
+        let area = Bx::new(0.0, 0.0, self.box_w, self.box_h);
+        let mut targets = MarkTargets { spines, ..MarkTargets::new(boxes, area) };
+        // A place given as fractions of the area was written for the drawing as its viewBox fits it.
+        let (from, from_left, from_top) = stage(self.drawing.view_box, self.box_w, self.box_h);
+        let (scale, left, top) = self.stage;
+        let k = scale / from;
+        targets.frame = Bx::new(left - from_left * k, top - from_top * k, self.box_w * k, self.box_h * k);
+        if let Some(c) = clutter {
+            let at = |&(x, y, w, h): &(f64, f64, f64, f64)| Bx::new(x - BLEED, y - BLEED, w, h);
+            targets.texts = c.texts.iter().map(at).collect();
+            targets.obstacles = Some(c.shapes.iter().map(at).chain(targets.texts.iter().copied()).collect());
+            targets.lines = c.lines.iter().map(|&(x, y)| Pt { x: x - BLEED, y: y - BLEED }).collect();
+        }
+        targets
+    }
+
+    /// The stage that fits what the drawing paints rather than its viewBox, never smaller than the viewBox's and at most
+    /// [`FIT_MAX`] times it, with what it paints in the middle of the area. `run` holds the scenes that share the
+    /// picture, so that all of them lay it out alike.
+    fn painted_stage(&self, run: &[&Value], segments: &[Segment]) -> (f64, f64, f64) {
+        let (from, from_left, from_top) = self.stage;
+        let [vx, vy, vw, vh] = self.drawing.view_box;
+        // The drawing as written, everything shown, and as each step that moves a part leaves it.
+        let mut moves: Vec<HashMap<String, String>> = vec![HashMap::new()];
+        let mut written = false;
+        for scene in run {
+            for step in crate::timing::scene_steps(scene) {
+                written |= step.get("draw").is_some() || step.get("note").is_some();
+                if let Some(to) = step.get("move").and_then(Value::as_object) {
+                    moves.push(to.iter().filter_map(|(id, v)| Some((format!("s:{id}"), v.as_str()?.into()))).collect());
+                }
+            }
+        }
+        let end = segments.iter().map(|s| s.from + s.duration).fold(0.0, f64::max);
+        let none = HashMap::new();
+        let focus = FocusSpotlight::borrowed(&none, segments, 0.0);
+        let mut painted: Option<Bx> = None;
+        for transforms in moves {
+            let mut state = self.states[0].clone();
+            state.hidden.clear();
+            state.transforms = transforms.into_iter().collect();
+            let sf =
+                StateFrame { before: &state, now: &state, before_index: 0, now_index: 0, t: 1.0, lit: 0.0, step: None };
+            let (svg, _) = self.markup(&sf, &focus, end, segments, None, false);
+            if let Some((x, y, w, h)) = media::svg_painted(&svg) {
+                // Back to the viewBox's units, and no further out than the viewBox.
+                let (x0, y0) = ((x - BLEED - from_left) / from, (y - BLEED - from_top) / from);
+                let (x1, y1) = (x0 + w / from, y0 + h / from);
+                let (x0, y0) = (x0.max(vx), y0.max(vy));
+                let (x1, y1) = (x1.min(vx + vw), y1.min(vy + vh));
+                if x1 > x0 && y1 > y0 {
+                    let b = Bx::new(x0, y0, x1 - x0, y1 - y0);
+                    painted = union([painted.as_ref(), Some(&b)]);
+                }
+            }
+        }
+        let Some(b) = painted else { return self.stage };
+        // Words written beside the drawing need room round it.
+        let margin = if written { FIT_MARGIN_WRITTEN } else { FIT_MARGIN };
+        let scale = ((self.box_w - 2.0 * margin) / b.width)
+            .min((self.box_h - 2.0 * margin) / b.height)
+            .clamp(from, from * FIT_MAX);
+        let c = b.center();
+        (scale, self.box_w / 2.0 - c.x * scale, self.box_h / 2.0 - c.y * scale)
     }
 }
 
@@ -1195,6 +1304,15 @@ const HATCH_WIDTH_PX: f64 = 2.0;
 
 /// On the board, the width of the halo round a drawing's words, in screen px.
 const HALO_PX: f64 = 7.0;
+/// On the board, how much larger than its viewBox a drawing may be drawn to fill the area with what it paints, and the
+/// space left round it, more where words are written beside it.
+const FIT_MAX: f64 = 1.6;
+const FIT_MARGIN: f64 = 24.0;
+const FIT_MARGIN_WRITTEN: f64 = 72.0;
+
+/// On the board, the smallest a drawing's label may draw: below it, a small player's viewer cannot read it.
+const BOARD_READABLE_PX: f64 = 30.0;
+
 /// Frames an element a step's words name takes to show or change colour, from those words.
 const NAMED_FRAMES: f64 = 9.0;
 /// Frames an element a step shows takes to draw on.
@@ -1335,6 +1453,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let states = walk_states(&model, scene);
     let targets = crate::targets::target_steps_with(scene, |r| Some(resolve(r)).filter(|k| !k.is_empty()));
     let names = element_names(scene, &ids);
+    let drawing_view_box = drawing.view_box;
     let mut me = Svg {
         prefix: hash_of(markup),
         callout: HeaderCallout::new(scene),
@@ -1344,13 +1463,22 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         shell,
         box_w,
         box_h,
+        stage: stage(drawing_view_box, box_w, box_h),
         pairs: Mutex::new(HashMap::new()),
         pen: Pen::new(scene, input.segments, &NoRefs, Vec::new(), true, (box_w, box_h)),
         names,
+        problems: Vec::new(),
     };
+    if crate::look::board() {
+        let scenes: Vec<&Value> = run.iter().map(|&i| &input.props.storyboard.scenes[i]).collect();
+        me.stage = me.painted_stage(&scenes, input.segments);
+    }
     let marks: Vec<MarkTargets> =
         (0..crate::timing::scene_steps(scene).len()).map(|k| me.targets_at(k, input.segments)).collect();
     me.pen = Pen::new(scene, input.segments, &SvgRefs(&me.drawing), marks, false, header_box(scene));
+    if crate::look::board() {
+        me.problems = me.too_small(input.segments).into_iter().collect();
+    }
     Ok(Box::new(me))
 }
 

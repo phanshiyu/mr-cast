@@ -292,7 +292,13 @@ pub fn sketch_mark(mark: Mark, t: &Bx, area: &Bx, obstacles: &[Bx], seed: u32, p
             vec![Stroke { points: line(a, b, 10, bow, 0.8, rand), sharp: false }]
         }
         Mark::Cross => {
-            let g = t.grow(6.0);
+            // On the board a cross keeps inside what it crosses out.
+            let g = if crate::look::board() {
+                let (x, y) = (t.width * 0.05, t.height * 0.05);
+                Bx::new(t.x + x, t.y + y, t.width - 2.0 * x, t.height - 2.0 * y)
+            } else {
+                t.grow(6.0)
+            };
             let bow1 = rand.jitter(5.0);
             let s1 = line(Pt { x: g.x, y: g.y }, Pt { x: g.right(), y: g.bottom() }, 10, bow1, 1.0, rand);
             let a = Pt { x: g.right(), y: g.y + rand.jitter(3.0) };
@@ -704,6 +710,103 @@ pub fn clear_of(t: &Bx, side: InkSide, obstacles: &[Bx]) -> Bx {
     out
 }
 
+/// The area of `b` that `obstacles` lie under.
+pub fn covered(b: &Bx, obstacles: &[Bx]) -> f64 {
+    obstacles.iter().map(|o| overlap(b, o)).sum()
+}
+
+/// The space a note leaves round itself.
+const FREE_GAP: f64 = 6.0;
+
+fn free(b: &Bx, t: &Bx, obstacles: &[Bx]) -> bool {
+    overlap(b, t) == 0.0 && covered(&b.grow(FREE_GAP), obstacles) == 0.0
+}
+
+/// The first clear spot for text of `size` on `side` of `t`, sliding along that side before going further out, then on
+/// the sides beside it and last the one across; None when `t` is hemmed in all round.
+pub fn free_beside(t: &Bx, side: InkSide, size: (f64, f64), off: f64, obstacles: &[Bx], area: &Bx) -> Option<Bx> {
+    use InkSide::{Above, Below, Left, Right};
+    let order = match side {
+        Above => [Above, Right, Left, Below],
+        Below => [Below, Right, Left, Above],
+        Left => [Left, Above, Below, Right],
+        Right => [Right, Above, Below, Left],
+    };
+    for side in order {
+        let across = matches!(side, Left | Right);
+        let reach = if across { (t.height + size.1) / 2.0 + 60.0 } else { (t.width + size.0) / 2.0 + 60.0 };
+        for push in [off, off + 32.0, off + 72.0] {
+            let base = beside_box(t, side, size, push);
+            let steps = (reach / 24.0).ceil() as i32;
+            for i in 0..=2 * steps {
+                // 0, then 24px one way, the other, 48px one way, and on.
+                let slide = f64::from((i + 1) / 2) * 24.0 * if i % 2 == 0 { -1.0 } else { 1.0 };
+                let (dx, dy) = if across { (0.0, slide) } else { (slide, 0.0) };
+                let b = keep_in(base.translate(dx, dy), area);
+                if free(&b, t, obstacles) {
+                    return Some(b);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// `b` moved the least it takes to come clear, or None when nowhere within `reach` of it is.
+pub fn nudge(b: &Bx, obstacles: &[Bx], area: &Bx, reach: f64) -> Option<Bx> {
+    let none = Bx::new(0.0, 0.0, 0.0, 0.0);
+    let rings = (reach / 16.0).ceil() as i32;
+    for ring in 0..=rings {
+        let r = f64::from(ring) * 16.0;
+        for k in 0..16 {
+            let a = f64::from(k) / 16.0 * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+            let at = keep_in(b.translate(r * a.cos(), r * a.sin()), area);
+            if free(&at, &none, obstacles) {
+                return Some(at);
+            }
+        }
+    }
+    None
+}
+
+/// The strokes with what runs through `holes` left out, so the words there can be read under a mark that crosses them.
+pub fn broken_over(strokes: Vec<Stroke>, holes: &[Bx]) -> Vec<Stroke> {
+    if holes.is_empty() {
+        return strokes;
+    }
+    let mut out = Vec::new();
+    for s in strokes {
+        let mut run: Vec<Pt> = Vec::new();
+        for w in s.points.windows(2) {
+            let steps = ((w[1].x - w[0].x).hypot(w[1].y - w[0].y) / 4.0).ceil().max(1.0) as usize;
+            for i in 0..=steps {
+                let t = i as f64 / steps as f64;
+                let p = Pt { x: w[0].x + (w[1].x - w[0].x) * t, y: w[0].y + (w[1].y - w[0].y) * t };
+                if !holes.iter().any(|h| inside(&p, h)) {
+                    run.push(p);
+                } else if run.len() > 1 {
+                    out.push(Stroke { points: std::mem::take(&mut run), sharp: true });
+                } else {
+                    run.clear();
+                }
+            }
+        }
+        if run.len() > 1 {
+            out.push(Stroke { points: run, sharp: true });
+        }
+    }
+    out
+}
+
+/// Whether `t` is a word or part of one in a longer line of `texts`, with no room for a ring round it.
+pub fn in_a_line(t: &Bx, texts: &[Bx]) -> bool {
+    texts.iter().any(|o| {
+        let level = o.y < t.center().y && o.bottom() > t.center().y;
+        let beyond = (o.x < t.x - 6.0 && o.right() > t.x) || (o.right() > t.right() + 6.0 && o.x < t.right());
+        level && beyond
+    })
+}
+
 /// Where text may go for an ink item (`TextSide`).
 #[derive(Clone, Copy, PartialEq)]
 pub enum TextSide {
@@ -928,9 +1031,28 @@ pub fn row_end(mark: &Bx, size: (f64, f64), obstacles: &[Bx], area: &Bx) -> Opti
 
 /// `leader`: text off in the nearest free space, with a leader arrow back to the mark.
 pub fn leader(mark: &Bx, size: (f64, f64), obstacles: &[Bx], area: &Bx, seed: u32, pen: f64) -> (Bx, Vec<Stroke>) {
+    let reaches = &[90.0, 150.0, 220.0, 300.0, 400.0, 520.0];
+    leader_among(mark, size, &Among { off: obstacles, drawn: obstacles, reaches }, area, seed, pen)
+}
+
+/// [`leader`] for the board: the words keep `off` what is there with room to spare, the arrow need only miss what is
+/// `drawn`, and both may reach further.
+pub fn leader_past(mark: &Bx, size: (f64, f64), off: &[Bx], drawn: &[Bx], area: &Bx, seed: u32) -> (Bx, Vec<Stroke>) {
+    let reaches = &[60.0, 90.0, 150.0, 220.0, 300.0, 400.0, 520.0, 700.0];
+    leader_among(mark, size, &Among { off, drawn, reaches }, area, seed, 4.5)
+}
+
+/// What a leader's words keep off, what its arrow should not cross, and how far out it looks.
+struct Among<'a> {
+    off: &'a [Bx],
+    drawn: &'a [Bx],
+    reaches: &'a [f64],
+}
+
+fn leader_among(mark: &Bx, size: (f64, f64), among: &Among, area: &Bx, seed: u32, pen: f64) -> (Bx, Vec<Stroke>) {
     let c = mark.center();
     let mut best: Option<(Bx, Pt, f64)> = None;
-    for reach in [90.0, 150.0, 220.0, 300.0, 400.0, 520.0] {
+    for &reach in among.reaches {
         for a in 0..16 {
             let th = (a as f64 / 16.0) * 2.0 * std::f64::consts::PI - std::f64::consts::PI / 4.0;
             let d = Pt { x: th.cos(), y: th.sin() };
@@ -947,9 +1069,9 @@ pub fn leader(mark: &Bx, size: (f64, f64), obstacles: &[Bx], area: &Bx, seed: u3
                     x: tail.x + ((tip.x - tail.x) * (i as f64 + 0.5)) / 10.0,
                     y: tail.y + ((tip.y - tail.y) * (i as f64 + 0.5)) / 10.0,
                 })
-                .filter(|p| obstacles.iter().any(|o| inside(p, o)))
+                .filter(|p| among.drawn.iter().any(|o| inside(p, o)))
                 .count() as f64;
-            let score = 30.0 * obstacles.iter().map(|o| overlap(&b.grow(8.0), o)).sum::<f64>()
+            let score = 30.0 * among.off.iter().map(|o| overlap(&b.grow(8.0), o)).sum::<f64>()
                 + 30.0 * overlap(&b, &mark.grow(6.0))
                 + 2500.0 * crossed
                 + 4.0 * reach;

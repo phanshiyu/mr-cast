@@ -930,6 +930,8 @@ impl CodeView {
             clip: Some(Bx::new(0.0, viewport_top, bw, self.viewport_h as f64)),
             shifts: true,
             spines: Vec::new(),
+            texts: Vec::new(),
+            frame: Bx::new(0.0, 0.0, bw, bh),
         })
     }
 }
