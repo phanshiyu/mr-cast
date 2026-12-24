@@ -61,6 +61,10 @@ pub struct Frame<'a> {
 pub trait SceneView: Send + Sync {
     /// Draws the scene at `f.frame` in frame coordinates (1920 by 1080), shell included.
     fn draw(&self, f: &Frame, dl: &mut DisplayList);
+    /// What a viewer would not be able to read, found while the scene was laid out: what `validate` reports.
+    fn problems(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Prepares a scene of one type, or explains why it cannot.
@@ -101,6 +105,18 @@ pub fn prepare(input: &SceneInput) -> Box<dyn SceneView> {
         Some((_, prepare)) => prepare(input).unwrap_or_else(|e| placeholder::view(input, Some(e))),
         None => placeholder::view(input, None),
     }
+}
+
+/// [`prepare`], with what a viewer could not read in the scene: its notes left over something, and the scene's own
+/// findings.
+pub fn prepare_checked(input: &SceneInput) -> (Box<dyn SceneView>, Vec<String>) {
+    crate::marks::take_covering();
+    let scene = prepare(input);
+    let covering = crate::marks::take_covering().into_iter().map(|(step, note)| {
+        format!("steps[{step}]: \"{note}\" is written over the drawing; give it another side, fewer words or more room")
+    });
+    let problems = covering.chain(scene.problems()).collect();
+    (scene, problems)
 }
 
 /// Deserializes a scene's own fields, naming the scene in the error.

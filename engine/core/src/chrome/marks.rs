@@ -2,7 +2,8 @@
 //! port of src/components/marks.tsx and src/utils/marks.ts.
 
 use crate::color::Color;
-use crate::display::{BoxStyle, DisplayList, Paint, Shadow};
+use crate::display::{BoxStyle, DisplayList, Paint, Shadow, Stroke};
+use crate::rough::Hand;
 use crate::text::{Face, Style, baseline_in, line_metrics, width};
 use crate::theme::{ACCENT, ACCENT_SOFT, ADD, ADD_BG, DEL, DEL_BG, tone};
 use serde::{Deserialize, Deserializer};
@@ -162,11 +163,48 @@ pub struct Pill {
 }
 
 pub fn pill(text: &str, size: f32, pad: Option<(f32, f32)>) -> Pill {
+    if crate::look::board() {
+        let style = word_style(size);
+        let text = text.to_lowercase();
+        let h = line_metrics(Face::Hand, style.size).normal;
+        return Pill { w: width(&text, style) + 2.0 * WORD_PAD, h, pad_x: WORD_PAD, pad_y: 0.0, style, text };
+    }
     let (pad_x, pad_y) = pad.unwrap_or(((size * 0.75).floor(), (size / 4.0).floor()));
     let style = Style::sans(800.0, size).spacing(1.0);
     let text = text.to_uppercase();
     let line = line_metrics(Face::Sans, size).normal;
     Pill { w: width(&text, style) + 2.0 * pad_x, h: line + 2.0 * pad_y, pad_x, pad_y, style, text }
+}
+
+/// On the board a badge is its word, written and underlined, with no pill: the space either side of it, and how much
+/// larger it is written than its capitals were.
+const WORD_PAD: f32 = 3.0;
+const WORD_SCALE: f32 = 1.5;
+
+fn word_style(size: f32) -> Style {
+    Style::new(Face::Hand, 700.0, size * WORD_SCALE)
+}
+
+/// The width of a board badge for a label `size` px in capitals.
+pub fn word_width(word: &str, size: f32) -> f32 {
+    pill(word, size, None).w
+}
+
+/// Writes a board badge from `x`, centred on `mid`, underlined in `line`; returns its width.
+pub fn draw_word(dl: &mut DisplayList, word: &str, size: f32, x: f32, mid: f32, color: Color, line: Color) -> f32 {
+    let p = pill(word, size, None);
+    let base = mid - p.h / 2.0 + baseline_in(Face::Hand, p.style.size, p.h);
+    dl.text(&p.text, p.style, x + p.pad_x, base, color);
+    underline(dl, x + p.pad_x, x + p.w - p.pad_x, base + 0.18 * p.style.size, line);
+    p.w
+}
+
+/// A pen underline from `from` to `to` at `y`.
+pub fn underline(dl: &mut DisplayList, from: f32, to: f32, y: f32, color: Color) {
+    let line = crate::rough::polyline(&[(from.into(), y.into()), (to.into(), y.into())], false);
+    if let Some(path) = Hand::new("underline", 1.0).draw(&line, 2.5, false).first().and_then(crate::rough::to_skia) {
+        dl.path(path, None, Some(Stroke::solid(color, 2.5).rounded()));
+    }
 }
 
 /// Draws a pill with its top left at (x, y), scaled about its centre by `scale`; returns its width.
@@ -178,6 +216,12 @@ pub fn draw_pill(dl: &mut DisplayList, p: &Pill, color: Color, x: f32, y: f32, s
     dl.group(|dl| {
         if scale != 1.0 {
             dl.scale_about(scale, x + p.w / 2.0, y + p.h / 2.0);
+        }
+        if crate::look::board() {
+            let base = y + baseline_in(Face::Hand, p.style.size, p.h);
+            dl.text(&p.text, p.style, x + p.pad_x, base, color);
+            underline(dl, x + p.pad_x, x + p.w - p.pad_x, base + 0.18 * p.style.size, color);
+            return;
         }
         dl.rect(x, y, p.w, p.h, BoxStyle::fill(color).radius(p.h / 2.0));
         let line = line_metrics(Face::Sans, p.style.size).normal;
@@ -212,6 +256,10 @@ pub fn corner_badges(dl: &mut DisplayList, badges: &[BadgeSpec], size: f32, righ
         }
         let mut x = right_x - total;
         for (p, c) in &ps {
+            // A board badge sits on its card's line: the line stops either side of the word.
+            if crate::look::board() {
+                dl.rect(x, top, p.w, p.h, BoxStyle::fill(crate::look::BOARD_BG).radius(8.0));
+            }
             draw_pill(dl, p, *c, x, top, 1.0);
             x += p.w + 6.0;
         }

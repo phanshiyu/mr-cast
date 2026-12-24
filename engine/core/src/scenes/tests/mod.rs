@@ -10,6 +10,7 @@ use super::{Frame, SceneInput, SceneView};
 use crate::anim::{CLAMP, Spring, interpolate, spring};
 use crate::chrome::callout::{HeaderCallout, header_box};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, drawn_width, fit_height};
+use crate::chrome::marks::{draw_word, word_width};
 use crate::chrome::shell::Shell;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow};
@@ -226,6 +227,13 @@ impl TestsView {
                     Tag::Unchecked => WARN,
                     Tag::Removed => MUTED,
                 };
+                if crate::look::board() {
+                    let word = tag.text().to_lowercase();
+                    let right = x + w - bw - pad_x;
+                    let left = right - word_width(&word, small as f32);
+                    draw_word(dl, &word, small as f32, left, y + h / 2.0, color, color);
+                    return;
+                }
                 let tw = width(tag.text(), st);
                 dl.text(
                     tag.text(),

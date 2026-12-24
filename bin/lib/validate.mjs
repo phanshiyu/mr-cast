@@ -15,7 +15,7 @@ import { checkReview } from './validate-review.mjs';
 import { checkSpokenCounts } from './validate-counts.mjs';
 import { checkFit, checkSpokenMarkup, checkUnseenCode, codeLinesOnScreen } from './validate-fit.mjs';
 import { expandBriefParts } from '../../shared/files.mjs';
-import { intentAsText, normalizeStoryboard, upgradeScenes } from '../../shared/normalize.mjs';
+import { intentAsText, lookOf, normalizeStoryboard, upgradeScenes } from '../../shared/normalize.mjs';
 import { pictureProblems } from '../../shared/pictures.mjs';
 import { checkStyle } from './validate-style.mjs';
 import { isGapRow, upgradeTests } from '../../shared/tests.mjs';
@@ -794,7 +794,7 @@ async function validateScenes(
         break;
 
       case 'svg':
-        checkSvg(s, p, errors, warnings);
+        checkSvg(s, p, errors, warnings, { board: lookOf(sb) === 'board' });
         break;
 
       case 'plot':

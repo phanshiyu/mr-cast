@@ -55,8 +55,8 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0045](0045-draw-svg-diagrams-with-resvg-and-merman.md) | Draw the svg, map and mermaid scenes with resvg, and mermaid with merman | Accepted |
 | [0046](0046-tiny-voca-voice.md) | Voice with tiny-voca in the engine (dizione ported to Rust, the model in tract), and drop Kitten and Kokoro | Accepted |
 | [0047](0047-easy-to-follow-explainers.md) | Pictures that carry across scenes, warnings for what makes a video hard to follow, and a voice paced like someone explaining | Accepted |
-| [0048](0048-a-hand-drawn-board-look.md) | A hand-drawn board look: two colours, lettered titles, wavering lines | Accepted |
-| [0049](0049-everything-drawn-on-the-board.md) | On the board, everything is drawn on the picture: a warning for card scenes, no pencil, hatching and two passes, quieter captions | Accepted |
+| [0048](0048-a-hand-drawn-board-look.md) | A hand-drawn board look: two colours, lettered titles, wavering lines | Accepted; amended by 0057 |
+| [0049](0049-everything-drawn-on-the-board.md) | On the board, everything is drawn on the picture: a warning for card scenes, no pencil, hatching and two passes, quieter captions | Accepted; amended by 0057 |
 | [0050](0050-the-board-by-default-for-explanations.md) | The board is the default for explanations, with lighter hatching and the worked examples redrawn | Accepted |
 | [0051](0051-architecture-contract-checked-by-driftwall.md) | The architecture is a contract that driftwall checks: stacks, layers and parts in `architecture.mmd`, in `pnpm check` | Accepted |
 | [0052](0052-board-chart-slices-get-shades.md) | On the board, a chart's slices get eight shades of the board's colours, so neighbours differ | Accepted |
@@ -64,3 +64,4 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0054](0054-every-video-is-drawn-step-by-step.md) | Every video is drawn by hand, step by step, unless the user asks for slides | Accepted |
 | [0055](0055-chatterbox-turbo-voice-option.md) | Chatterbox Turbo as a second voice, run by onnxruntime that is downloaded with it | Accepted |
 | [0056](0056-supply-chain-rules.md) | Wait a week for a release, ship users the tree CI tested, and publish from a job that runs nothing else | Accepted |
+| [0057](0057-one-hand-one-pen.md) | On the board, one hand draws every outline and card border, notes keep clear, and `validate` reports what cannot be read | Accepted |

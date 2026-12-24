@@ -19,6 +19,16 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+std::thread_local! {
+    /// The notes boards laid out since [`take_covering`] left over something, each with its step.
+    static COVERING: std::cell::RefCell<Vec<(usize, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The notes left over something by every board laid out since the last call, on the board look.
+pub fn take_covering() -> Vec<(usize, String)> {
+    COVERING.with(std::cell::RefCell::take)
+}
+
 const INK: Color = Color::rgba8(0xff, 0xe0, 0x66, 1.0);
 const PEN: f64 = 4.5;
 const NOTE_FONT: f32 = 34.0;
@@ -60,6 +70,10 @@ pub struct MarkTargets {
     /// The middle of each item that is mostly one line, such as an svg path, where a cross or strike goes instead of
     /// across its whole box.
     pub spines: Vec<(String, Spine)>,
+    /// The words on screen, which a note keeps well off and a cross breaks round.
+    pub texts: Vec<Bx>,
+    /// What a place given as fractions is a fraction of: the area, or where it lands when the picture is refitted.
+    pub frame: Bx,
 }
 
 impl MarkTargets {
@@ -74,6 +88,8 @@ impl MarkTargets {
             clip: None,
             shifts: false,
             spines: Vec::new(),
+            texts: Vec::new(),
+            frame: area,
         }
     }
     pub fn get(&self, key: &str) -> Option<Bx> {
@@ -96,6 +112,7 @@ impl MarkTargets {
         self.boxes.extend(other.boxes);
         self.lines.extend(other.lines);
         self.spines.extend(other.spines);
+        self.texts.extend(other.texts);
         self.obstacles = Some(obstacles);
         self
     }
@@ -292,6 +309,8 @@ fn hand_width(text: &str, size: f32) -> f64 {
 /// A mark laid out: its sketch, a retrace, its note and box, and when it draws.
 struct PlacedMark {
     step: usize,
+    /// Whether its note was left over something else.
+    covering: bool,
     sketch: Sketch,
     trace: Sketch,
     note: Option<(String, Bx)>,
@@ -327,6 +346,8 @@ struct InkText {
 
 struct PlacedInk {
     item: BoardItem,
+    /// Whether its words were left over something else.
+    covering: bool,
     sketch: Option<Sketch>,
     text: Option<InkText>,
     text_first: bool,
@@ -489,6 +510,11 @@ impl Board {
                 union(keys.iter().map(|key| t.get(key)).collect::<Vec<_>>().iter().map(Option::as_ref))
             };
             let Some(target) = target else { continue };
+            let board = crate::look::board();
+            let mut mark = mark;
+            if board && mark == Mark::Circle && (in_a_line(&target, &t.texts) || crowded_token(refs, step)) {
+                mark = Mark::Underline;
+            }
             let obstacles = t.obstacles();
             let clutter = Clutter { target, mark: None, obstacles: &obstacles, lines: &t.lines };
             let note_raw = step.get("note").and_then(Value::as_str).unwrap_or("");
@@ -507,15 +533,29 @@ impl Board {
                 let (tail, nb) = place_arrow(size, &clutter, &t.area);
                 (arrow_sketch(tail, &target, seed, PEN), Some(nb))
             } else {
-                let s = spine
+                let mut s = spine
                     .and_then(|sp| sketch_on_spine(mark, &sp, seed, PEN))
                     .unwrap_or_else(|| sketch_mark(mark, &target, &t.area, &obstacles, seed, PEN));
-                let nb = note.as_ref().map(|_| place_note(mark, size, &s, &clutter, &t.area));
+                let mut nb = note.as_ref().map(|_| place_note(mark, size, &s, &clutter, &t.area));
+                if board
+                    && let Some(b) = nb
+                    && covers(&b, &keep_off(&obstacles, &t.texts))
+                {
+                    let off = keep_off(&obstacles, &t.texts);
+                    let (b, strokes) = leader_past(&s.bounds, size, &off, &obstacles, &t.area, seed);
+                    nb = Some(b);
+                    s.strokes.extend(strokes);
+                }
+                if board && mark == Mark::Cross {
+                    s.strokes = broken_over(s.strokes, &labels_in(&target, &t.texts));
+                }
                 (s, nb)
             };
+            let covering = note_box.is_some_and(|b| covers(&b, &obstacles));
             let trace = retrace(&sketch, seed.wrapping_add(1));
             marks.push(PlacedMark {
                 step: k,
+                covering,
                 trace,
                 sketch,
                 note: note.zip(note_box),
@@ -528,7 +568,19 @@ impl Board {
         }
         let ink = plan_ink(scene, steps, segments, refs, &all);
         let first = all.first().cloned().flatten();
-        Board { marks, ink, clip: first.and_then(|t| t.clip), targets: all }
+        let board = Board { marks, ink, clip: first.and_then(|t| t.clip), targets: all };
+        if crate::look::board() {
+            COVERING.with(|c| c.borrow_mut().extend(board.covering()));
+        }
+        board
+    }
+
+    /// The words left over something else, each with its step: what `validate` reports.
+    fn covering(&self) -> Vec<(usize, String)> {
+        let marks = self.marks.iter().filter(|m| m.covering).filter_map(|m| Some((m.step, m.note.as_ref()?.0.clone())));
+        let ink = self.ink.iter().filter(|p| p.covering);
+        let ink = ink.filter_map(|p| Some((p.item.step, p.text.as_ref()?.lines.join(" "))));
+        marks.chain(ink).collect()
     }
 
     /// Whether the board draws anything at all.
@@ -582,7 +634,7 @@ impl Board {
             }
             let progress = progress_of(&m.sketch.strokes, pen);
             draw_strokes(dl, &m.sketch.strokes, &progress, PEN + 6.0, BG.alpha(0.6));
-            draw_strokes(dl, &m.sketch.strokes, &progress, PEN, m.color);
+            draw_pen(dl, &m.sketch.strokes, &progress, m.color);
             draw_strokes(dl, &m.trace.strokes, &progress, 1.6, m.color.alpha(0.55));
             if let Some((note, b)) = &m.note
                 && written > 0.0
@@ -653,7 +705,7 @@ impl Board {
             if let Some(sk) = &p.sketch {
                 let progress = progress_of(&sk.strokes, pen);
                 draw_strokes(dl, &sk.strokes, &progress, PEN + 6.0, BG.alpha(0.6));
-                draw_strokes(dl, &sk.strokes, &progress, PEN, p.color);
+                draw_pen(dl, &sk.strokes, &progress, p.color);
                 if pen > 0.0
                     && pen < 1.0
                     && let Some(tip) = point_along(&sk.strokes, pen)
@@ -684,7 +736,7 @@ fn tip_dot(dl: &mut DisplayList, at: Pt, color: Color) {
 /// Handwriting in the board's colour with the dark halo that keeps it readable over anything.
 fn hand_text(dl: &mut DisplayList, text: &str, size: f32, x: f64, top: f64, line_h: f64, color: Color) {
     let st = Style::new(Face::Hand, 600.0, size);
-    let run = shape(text, st);
+    let run = shape(&crate::markup::raised_powers(text), st);
     let base = top as f32 + crate::text::baseline_in(Face::Hand, size, line_h as f32);
     for blur in [14.0, 8.0, 3.0] {
         dl.run_glow(run.clone(), x as f32, base, Color::TRANSPARENT, (blur, BG));
@@ -737,6 +789,68 @@ fn progress_of(strokes: &[Stroke], pen: f64) -> Vec<f64> {
         .collect()
 }
 
+/// The main line of a mark or of ink. On the board a hand's pressure varies it along the way.
+fn draw_pen(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], color: Color) {
+    if !crate::look::board() {
+        return draw_strokes(dl, strokes, progress, PEN, color);
+    }
+    for (s, &p) in strokes.iter().zip(progress) {
+        if p > 0.0
+            && let Some(path) = pressed(s, p, PEN)
+        {
+            dl.path(path, Some(color.into()), None);
+        }
+    }
+}
+
+/// The outline of a stroke `width` wide, drawn `share` of the way, its width swelling and thinning by a quarter as it
+/// goes: round pieces end to end, all wound one way, so they fill as one shape.
+fn pressed(s: &Stroke, share: f64, width: f64) -> Option<crate::display::Path> {
+    let mut points: Vec<Pt> = Vec::new();
+    for c in stroke_segments(s) {
+        let steps = (cubic_length(&c) / 4.0).ceil().clamp(1.0, 64.0) as usize;
+        for i in usize::from(!points.is_empty())..=steps {
+            points.push(cubic_at(&c, i as f64 / steps as f64));
+        }
+    }
+    let first = *points.first()?;
+    let length: f64 = points.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let mut left = length * share;
+    // Seeded by where the stroke starts, so no two swell alike and none changes from frame to frame.
+    let phase = first.x * 0.13 + first.y * 0.07;
+    let half = |along: f64| width / 2.0 * (1.0 + 0.25 * (along / 23.0 + phase).sin());
+    let mut pb = PathBuilder::new();
+    let mut along = 0.0;
+    pb.push_circle(first.x as f32, first.y as f32, half(0.0) as f32);
+    for w in points.windows(2) {
+        let (a, mut b) = (w[0], w[1]);
+        let seg = (b.x - a.x).hypot(b.y - a.y);
+        if seg <= 0.0 {
+            continue;
+        }
+        if seg > left {
+            let t = left / seg;
+            b = Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        }
+        let (from, to) = (half(along), half(along + seg.min(left)));
+        along += seg;
+        left -= seg;
+        let (nx, ny) = (-(w[1].y - a.y) / seg, (w[1].x - a.x) / seg);
+        let at = |p: Pt, r: f64| ((p.x + nx * r) as f32, (p.y + ny * r) as f32);
+        let corners = [at(a, -from), at(b, -to), at(b, to), at(a, from)];
+        pb.move_to(corners[0].0, corners[0].1);
+        for c in &corners[1..] {
+            pb.line_to(c.0, c.1);
+        }
+        pb.close();
+        pb.push_circle(b.x as f32, b.y as f32, to as f32);
+        if left <= 0.0 {
+            break;
+        }
+    }
+    pb.finish()
+}
+
 /// Draws each stroke as far as its progress, round-capped, as an SVG path with `pathLength=1` and a dash offset.
 fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], width: f64, color: Color) {
     for (s, &p) in strokes.iter().zip(progress) {
@@ -763,18 +877,19 @@ fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], widt
     }
 }
 
+fn cubic_at(c: &[Pt; 4], t: f64) -> Pt {
+    let u = 1.0 - t;
+    Pt {
+        x: u * u * u * c[0].x + 3.0 * u * u * t * c[1].x + 3.0 * u * t * t * c[2].x + t * t * t * c[3].x,
+        y: u * u * u * c[0].y + 3.0 * u * u * t * c[1].y + 3.0 * u * t * t * c[2].y + t * t * t * c[3].y,
+    }
+}
+
 fn cubic_length(c: &[Pt; 4]) -> f64 {
-    let at = |t: f64| {
-        let u = 1.0 - t;
-        Pt {
-            x: u * u * u * c[0].x + 3.0 * u * u * t * c[1].x + 3.0 * u * t * t * c[2].x + t * t * t * c[3].x,
-            y: u * u * u * c[0].y + 3.0 * u * u * t * c[1].y + 3.0 * u * t * t * c[2].y + t * t * t * c[3].y,
-        }
-    };
     let mut len = 0.0;
     let mut prev = c[0];
     for i in 1..=16 {
-        let p = at(i as f64 / 16.0);
+        let p = cubic_at(c, i as f64 / 16.0);
         len += (p.x - prev.x).hypot(p.y - prev.y);
         prev = p;
     }
@@ -827,6 +942,55 @@ fn point_along(strokes: &[Stroke], share: f64) -> Option<Pt> {
     None
 }
 
+/// The clearance a note keeps beside words on its line, so two never read as one phrase.
+const LINE_CLEAR: f64 = 36.0;
+/// The clearance between two written notes on one line.
+const PHRASE_CLEAR: f64 = 220.0;
+/// The share of a note that may lie over something before it counts as written on it.
+const COVER_SHARE: f64 = 0.04;
+
+/// What a note keeps off: the obstacles, and each run of words widened along its line.
+fn keep_off(obstacles: &[Bx], texts: &[Bx]) -> Vec<Bx> {
+    let wide = texts.iter().map(|t| Bx::new(t.x - LINE_CLEAR, t.y, t.width + 2.0 * LINE_CLEAR, t.height));
+    obstacles.iter().copied().chain(wide).collect()
+}
+
+fn covers(note: &Bx, obstacles: &[Bx]) -> bool {
+    covered(note, obstacles) > COVER_SHARE * note.width * note.height
+}
+
+/// The words a cross on `target` goes round: a box's labels, one above another. Words side by side, as a table's row
+/// has in each column, are struck through whole, and so are words that are themselves what is crossed out.
+fn labels_in(target: &Bx, texts: &[Bx]) -> Vec<Bx> {
+    let area = target.width * target.height;
+    let inside: Vec<&Bx> = texts
+        .iter()
+        .filter(|t| overlap(t, target) > 0.9 * t.width * t.height && t.width * t.height < 0.6 * area)
+        .collect();
+    let beside = |a: &Bx, b: &Bx| a.right() <= b.x || b.right() <= a.x;
+    if inside.iter().any(|a| inside.iter().any(|b| beside(a, b))) {
+        return Vec::new();
+    }
+    // Each hole is as tall as the letters, not their line, so the cross still reads as one.
+    inside.iter().map(|t| Bx::new(t.x - 3.0, t.y + 0.2 * t.height, t.width + 6.0, 0.6 * t.height)).collect()
+}
+
+/// Each box once: what stays on screen is listed again for every later step.
+fn once(boxes: &mut Vec<Bx>) {
+    boxes.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)).then(a.width.total_cmp(&b.width)));
+    boxes.dedup_by(|a, b| (a.x - b.x).abs() < 1.0 && (a.y - b.y).abs() < 1.0 && (a.width - b.width).abs() < 1.0);
+}
+
+/// Whether a code step's token runs straight into other code, where a ring round it would cut through that.
+fn crowded_token(refs: &StepRefs, step: &Value) -> bool {
+    let StepRefs::Code(hunk) = refs else { return false };
+    let Some(&(line, at)) = token_hits(hunk, step).first() else { return false };
+    let len = step.get("token").and_then(Value::as_str).map_or(0, |t| t.encode_utf16().count());
+    let units: Vec<u16> = hunk.lines[line].text.encode_utf16().collect();
+    let solid = |i: usize| units.get(i).is_some_and(|&u| u != u16::from(b' ') && u != u16::from(b'\t'));
+    (at > 0 && solid(at - 1)) || solid(at + len)
+}
+
 fn text_block(text: &str, size: f32) -> (Vec<String>, f64, f64) {
     let lines: Vec<String> = plain_text(text).split('\n').map(str::to_string).collect();
     let w = lines.iter().map(|l| hand_width(l, size)).fold(f64::NEG_INFINITY, f64::max) + 10.0;
@@ -860,7 +1024,7 @@ fn plan_ink(
                     .find(|p| p.item.id.as_deref() == Some(id))
                     .map(|p| p.text.as_ref().map_or(p.bounds, |t| t.bx)),
                 InkTarget::Point(x, y) => {
-                    Some(Bx::new(t.area.x + x * t.area.width, t.area.y + y * t.area.height, 0.0, 0.0).grow(4.0))
+                    Some(Bx::new(t.frame.x + x * t.frame.width, t.frame.y + y * t.frame.height, 0.0, 0.0).grow(4.0))
                 }
                 InkTarget::Keys(keys) => {
                     let bs: Vec<Option<Bx>> = keys.iter().map(|k| t.get(k)).collect();
@@ -873,15 +1037,38 @@ fn plan_ink(
         } else {
             (it.step..steps.len()).filter_map(|j| all.get(j).and_then(Option::as_ref)).collect()
         };
+        let board = crate::look::board();
         let mut obstacles: Vec<Bx> = shown.iter().flat_map(|tj| tj.obstacles()).collect();
+        let mut texts: Vec<Bx> = shown.iter().flat_map(|tj| tj.texts.iter().copied()).collect();
         for &i in &live {
             obstacles.push(placed[i].bounds);
             if let Some(tx) = &placed[i].text {
                 obstacles.push(tx.bx);
+                texts.push(tx.bx);
             }
+        }
+        // What words keep off; strokes may come closer to words than other words may. Two written notes on one line
+        // read as one phrase even with a shape between them.
+        let mut off = obstacles.clone();
+        if board {
+            // A note keeps off the lines too; a stroke may cross them.
+            let points = shown.iter().flat_map(|tj| tj.lines.iter());
+            obstacles.extend(points.map(|p| Bx::new(p.x - 5.0, p.y - 5.0, 10.0, 10.0)));
+            once(&mut obstacles);
+            once(&mut texts);
+            off = keep_off(&obstacles, &texts);
+            let notes = live.iter().filter_map(|&i| placed[i].text.as_ref()).map(|t| t.bx);
+            off.extend(notes.map(|b| Bx::new(b.x - PHRASE_CLEAR, b.y, b.width + 2.0 * PHRASE_CLEAR, b.height)));
         }
         let item = &it.item;
         let seed = seed_of(&format!("{}:{}:{}", it.step, it.index, js_json(item)));
+        let lead = |mark: &Bx, size: (f64, f64)| {
+            if board {
+                leader_past(mark, size, &off, &obstacles, &t.area, seed)
+            } else {
+                leader(mark, size, &obstacles, &t.area, seed, PEN)
+            }
+        };
         let color = item.get("tone").and_then(Value::as_str).map_or(INK, |t| theme::tone(t).0);
         let size = if it.verb == "write" { WRITE_FONT } else { INK_NOTE_FONT };
         let words = item.get("write").or_else(|| item.get("note")).and_then(Value::as_str);
@@ -919,7 +1106,7 @@ fn plan_ink(
                             .into_iter()
                             .filter(|s| *s != outward),
                     );
-                    let mut obs = obstacles.clone();
+                    let mut obs = off.clone();
                     obs.push(source);
                     obs.push(target);
                     bx = Some(place_text(&dot, &dot, bsize, &obs, &t.area, &sides).0);
@@ -931,43 +1118,60 @@ fn plan_ink(
                 let Some(span) = union(bs.iter().map(Option::as_ref)) else { continue };
                 let side = side.unwrap_or(if span.width >= span.height { InkSide::Below } else { InkSide::Right });
                 let target = clear_of(&span, side, &obstacles);
-                let s = brace_sketch(&target, side, seed, PEN);
+                let mut s = brace_sketch(&target, side, seed, PEN);
                 if block.is_some() {
-                    bx = Some(
-                        place_text(
-                            &target.grow(BRACE_REACH - 12.0),
-                            &target,
-                            bsize,
-                            &obstacles,
-                            &t.area,
-                            &side_only(side),
-                        )
-                        .0,
-                    );
+                    let reach = target.grow(BRACE_REACH - 12.0);
+                    let (mut at, crowded) = place_text(&reach, &target, bsize, &off, &t.area, &side_only(side));
+                    if board && crowded {
+                        at = free_beside(&reach, side, bsize, 12.0, &off, &t.area).unwrap_or_else(|| {
+                            let (b, strokes) = lead(&reach, bsize);
+                            s.strokes.extend(strokes);
+                            b
+                        });
+                    }
+                    bx = Some(at);
                 }
                 sketch = Some(s);
             }
             "write" => {
                 if let Some(at) = item.get("at").and_then(Value::as_array) {
                     let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
-                    bx = Some(keep_in(
-                        Bx::new(t.area.x + x * t.area.width, t.area.y + y * t.area.height, bsize.0, bsize.1),
+                    let mut given = keep_in(
+                        Bx::new(t.frame.x + x * t.frame.width, t.frame.y + y * t.frame.height, bsize.0, bsize.1),
                         &t.area,
-                    ));
+                    );
+                    // A place written by eye moves off what it lands on.
+                    if board && covers(&given, &off) {
+                        given = nudge(&given, &off, &t.area, 160.0).unwrap_or(given);
+                    }
+                    bx = Some(given);
                 } else {
                     let Some(target) = it.targets.first().and_then(box_of) else { continue };
+                    let led = |g: &Bx| {
+                        let (b, strokes) = lead(g, bsize);
+                        let bounds = strokes_bounds(&strokes);
+                        (b, Sketch { strokes, bounds })
+                    };
                     if let Some(side) = side {
-                        bx = Some(beside_clear(&target, side, bsize, 16.0, &obstacles, &t.area));
+                        if board {
+                            match free_beside(&target, side, bsize, 16.0, &off, &t.area) {
+                                Some(b) => bx = Some(b),
+                                None => {
+                                    let (b, s) = led(&target.grow(6.0));
+                                    (bx, sketch) = (Some(b), Some(s));
+                                }
+                            }
+                        } else {
+                            bx = Some(beside_clear(&target, side, bsize, 16.0, &obstacles, &t.area));
+                        }
                     } else {
                         let g = target.grow(6.0);
-                        let (near, crowded) = place_text(&g, &target, bsize, &obstacles, &t.area, &TEXT_SIDES);
-                        let end = if crowded { row_end(&g, bsize, &obstacles, &t.area) } else { None };
+                        let (near, crowded) = place_text(&g, &target, bsize, &off, &t.area, &TEXT_SIDES);
+                        let end = if crowded { row_end(&g, bsize, &off, &t.area) } else { None };
                         bx = Some(end.unwrap_or(near));
                         if crowded && end.is_none() {
-                            let (b, strokes) = leader(&g, bsize, &obstacles, &t.area, seed, PEN);
-                            bx = Some(b);
-                            let bounds = strokes_bounds(&strokes);
-                            sketch = Some(Sketch { strokes, bounds });
+                            let (b, s) = led(&g);
+                            (bx, sketch) = (Some(b), Some(s));
                         }
                     }
                 }
@@ -980,7 +1184,10 @@ fn plan_ink(
                     [InkTarget::Keys(keys)] => t.spine(keys),
                     _ => None,
                 };
-                let mark = Mark::parse(verb).unwrap_or(Mark::Circle);
+                let mut mark = Mark::parse(verb).unwrap_or(Mark::Circle);
+                if board && verb == "circle" && in_a_line(&target, &texts) {
+                    mark = Mark::Underline;
+                }
                 let mut s = if verb == "tick" {
                     tick_sketch(&target, seed, PEN)
                 } else if let Some(s) = spine.and_then(|sp| sketch_on_spine(mark, &sp, seed, PEN)) {
@@ -988,18 +1195,25 @@ fn plan_ink(
                 } else {
                     sketch_mark(mark, &target, &t.area, &obstacles, seed, PEN)
                 };
+                if board && verb == "cross" {
+                    s.strokes = broken_over(s.strokes, &labels_in(&target, &texts));
+                }
                 if block.is_some() {
                     let sides: Vec<TextSide> = match side {
                         Some(sd) => side_only(sd).to_vec(),
                         None if verb == "underline" => UNDER_FIRST.to_vec(),
                         None => TEXT_SIDES.to_vec(),
                     };
-                    let (near, crowded) = place_text(&s.bounds, &target, bsize, &obstacles, &t.area, &sides);
-                    let end =
-                        if crowded && side.is_none() { row_end(&s.bounds, bsize, &obstacles, &t.area) } else { None };
-                    bx = Some(end.unwrap_or(near));
-                    if crowded && side.is_none() && end.is_none() {
-                        let (b, strokes) = leader(&s.bounds, bsize, &obstacles, &t.area, seed, PEN);
+                    let (near, crowded) = place_text(&s.bounds, &target, bsize, &off, &t.area, &sides);
+                    // On the board a note asked for on a full side looks on the others before it covers anything.
+                    let clear = match side {
+                        Some(sd) if board && crowded => free_beside(&s.bounds, sd, bsize, 12.0, &off, &t.area),
+                        _ => None,
+                    };
+                    let end = if crowded && side.is_none() { row_end(&s.bounds, bsize, &off, &t.area) } else { None };
+                    bx = Some(clear.or(end).unwrap_or(near));
+                    if crowded && (board || side.is_none()) && clear.is_none() && end.is_none() {
+                        let (b, strokes) = lead(&s.bounds, bsize);
                         bx = Some(b);
                         s.strokes.extend(strokes);
                     }
@@ -1026,8 +1240,10 @@ fn plan_ink(
         let clear = it.until.and_then(|u| segments.get(u + 1)).map_or(f64::INFINITY, |s| s.from);
         let text = block.zip(bx).map(|(b, bx)| InkText { lines: b.0, bx, size });
         let bounds = sketch.as_ref().map(|s| s.bounds).or(bx).unwrap_or(Bx::new(0.0, 0.0, 0.0, 0.0));
+        let covering = bx.is_some_and(|b| covers(&b, &obstacles));
         placed.push(PlacedInk {
             item: it,
+            covering,
             sketch,
             text,
             text_first,

@@ -25,6 +25,8 @@ engine/
       steps.rs           src/utils/spotlight.ts: Spotlight/Emphasis, spotlight_starts, current_step, step_move, step_spring
       theme.rs           colours, SAFE, content_box, tones, code_columns
       color.rs           CSS colour parsing (hex, rgb(a), hsl)
+      look.rs            the board look (ADR 48, 57): its colours, its hand-written text and its boxes drawn by hand
+      rough.rs           the board's one pen: any outline as a hand would draw it, holding still between frames
       text.rs            fonts, swash shaping (Chrome's wght/opsz/kerning/ligatures), line metrics, baselines
       display.rs         the display list and its builder; svg_path; fingerprint (frame equality)
       raster.rs          tiny-skia for paths, hand-rolled box fills, cached glyph/shadow/glow masks, clips, layers
@@ -37,10 +39,11 @@ engine/
       chrome/            backdrop, shell (chapter label, title, aside, content box, enter/exit, header_box,
                          HeaderCallout, source line), captions, fittext
       scenes/            mod.rs (registry and contract), one module per scene type, placeholder.rs
+                         svg/hand.rs: a drawing's shapes and arrow heads as the pen draws them
                          media.rs: what image, svg, mermaid and map share (picture downscale, resvg, svg_boxes)
     tests/js_fixtures.rs timing, speech, text fitting, springs and easings against the JS's own outputs
     tests/marks_geometry.rs  pen and ink geometry against src/utils/penGeometry.ts and inkGeometry.ts
-  cli/                   mr-cast-engine: render, still, sheet, probe
+  cli/                   mr-cast-engine: render, still, sheet, check, probe
     src/encode.rs        repeats, runs of frames per core, rendering and encoding in rounds, yuv420p
     src/h264.rs          OpenH264 (openh264-sys2, built from source): one encoder per run, samples as MP4 wants them
     src/aac.rs           FDK AAC (fdk-aac-sys, built from source): the voice-over as AAC-LC, and back for checks

@@ -1,5 +1,6 @@
 //! Draws a [`Fit`] line by line, exactly as text fitting wrapped it (src/components/FitText.tsx).
 
+use crate::chrome::marks::underline;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList};
 use crate::look;
@@ -9,6 +10,8 @@ use crate::textfit::{CODE_PAD, CODE_SCALE, Fit, bold_weight};
 use crate::theme;
 
 const MARK_BG: Color = Color::rgba8(255, 214, 92, 0.3);
+/// On the board, the smallest a head that was in capitals is written.
+const HEAD_MIN: f32 = 26.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Align {
@@ -96,6 +99,15 @@ fn pieces<'a>(fit: &Fit, line: &'a [Run], weight: f64) -> Vec<Piece<'a>> {
             let w = if run.bold { bold_weight(weight) } else { weight };
             let text = if f.upper { run.text.to_uppercase() } else { run.text.clone() };
             let style = Style::new(f.family.into(), w as f32, f.size as f32).spacing(f.letter_spacing as f32);
+            // The hand has no true capitals at a small size: a head in spaced capitals is written as a sentence.
+            let (text, style) = if look::board() && (f.upper || f.letter_spacing >= 1.0) {
+                // In sentence case: what was typed, its first letter a capital.
+                let mut chars = run.text.chars();
+                let text = chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect());
+                (text, Style::new(f.family.into(), w as f32, (f.size as f32).max(HEAD_MIN / look::HAND_SCALE)))
+            } else {
+                (text, style)
+            };
             // On the board the line is laid out in the face it is written in, so its pieces stay together.
             Piece { run, style: if look::board() { look::hand(style) } else { style }, text }
         })
@@ -146,7 +158,10 @@ pub fn draw_fit(dl: &mut DisplayList, fit: &Fit, x: f32, y: f32, o: TextOpts) ->
                 pen += run.width + 2.0 * pad;
                 continue;
             }
-            if p.run.mark {
+            if p.run.mark && look::board() {
+                // The highlighter turns muddy over the board: the pen underlines instead.
+                underline(dl, pen, pen + run.width, base + 0.2 * size, look::GREEN);
+            } else if p.run.mark {
                 let m = line_metrics(face, size);
                 dl.rect(
                     pen,

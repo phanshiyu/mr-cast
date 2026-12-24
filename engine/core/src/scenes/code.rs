@@ -10,6 +10,7 @@ use crate::anim::{CLAMP, Spring, clamped, interpolate, spring};
 use crate::camera::Camera;
 use crate::chrome::callout::header_box;
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
+use crate::chrome::marks::draw_word;
 use crate::chrome::shell::Shell;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, PathBuilder, Shadow, Stroke};
@@ -141,6 +142,8 @@ struct Morph {
 
 struct CodeView {
     shell: Shell,
+    /// Whether the content box is the one under a title.
+    titled: bool,
     hunk: Hunk,
     tokens: Vec<TokenLine>,
     view: View,
@@ -537,7 +540,9 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let Some(hunk) = input.props.hunks.get(&scene.hunk_id).cloned() else {
         return Err(format!("hunk {} not found", scene.hunk_id));
     };
-    let (bw, bh) = content_box(false);
+    // A titled scene on the board starts under its title.
+    let titled = crate::look::board() && raw.get("title").and_then(Value::as_str).is_some_and(|t| !t.is_empty());
+    let (bw, bh) = content_box(titled);
     let stepped = !scene.steps.is_empty();
     let flow: Option<Vec<&CodeStep>> = if stepped {
         scene.steps.iter().all(|s| s.label.is_some()).then(|| scene.steps.iter().collect())
@@ -681,6 +686,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         marks: Vec::new(),
         first_row: Vec::new(),
         shell: Shell::new(raw),
+        titled,
         path,
         header,
         diagram_top: steps.as_ref().map_or(0.0, |s| ((panel_h - s.height - flow_block) / 2.0).max(0.0)) as f32,
@@ -794,7 +800,7 @@ impl CodeView {
     /// each hunk line belongs to.
     fn code_targets(&self, steps: &[Value], range_of: &[Option<usize>], k: usize) -> Option<MarkTargets> {
         let step = steps.get(k)?;
-        let (bw, bh) = content_box(false);
+        let (bw, bh) = content_box(self.titled);
         let panel_top = HEADER_H as f64 + HEADER_GAP as f64;
         let viewport_top = panel_top + PANEL_PAD as f64;
         let font = self.font as f64;
@@ -930,6 +936,8 @@ impl CodeView {
             clip: Some(Bx::new(0.0, viewport_top, bw, self.viewport_h as f64)),
             shifts: true,
             spines: Vec::new(),
+            texts: Vec::new(),
+            frame: Bx::new(0.0, 0.0, bw, bh),
         })
     }
 }
@@ -1065,16 +1073,22 @@ impl CodeView {
         let label = status_label(h.status).to_uppercase();
         let st = Style::sans(700.0, 20.0).spacing(1.5);
         let line = line_metrics(Face::Sans, 20.0).normal;
-        let (pw, ph) = (width(&label, st) + 34.0, line + 18.0);
+        let (mut pw, ph) = (width(&label, st) + 34.0, line + 18.0);
         let mid = HEADER_H / 2.0;
-        dl.rect(
-            0.0,
-            mid - ph / 2.0,
-            pw,
-            ph,
-            BoxStyle::fill(color.fade(0x1f as f32 / 255.0)).radius(10.0).border(color.fade(0x55 as f32 / 255.0), 1.0),
-        );
-        dl.text(&label, st, 17.0, center_base(Face::Sans, 20.0, HEADER_H), color);
+        if crate::look::board() {
+            pw = draw_word(dl, &label, 20.0, 0.0, mid, color, color);
+        } else {
+            dl.rect(
+                0.0,
+                mid - ph / 2.0,
+                pw,
+                ph,
+                BoxStyle::fill(color.fade(0x1f as f32 / 255.0))
+                    .radius(10.0)
+                    .border(color.fade(0x55 as f32 / 255.0), 1.0),
+            );
+            dl.text(&label, st, 17.0, center_base(Face::Sans, 20.0, HEADER_H), color);
+        }
         // Path and hunk header, centred as a column.
         let path_h = fit_height(&self.path, LineHeight::Normal);
         let head_h = self.header.as_ref().map_or(0.0, |f| 6.0 + fit_height(f, LineHeight::Normal));

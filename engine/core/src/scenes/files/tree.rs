@@ -4,6 +4,7 @@
 use super::model::{Change, ShownFile, locale_compare};
 use crate::anim::{CLAMP, Easing, Spring, interpolate, spring};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, drawn_width};
+use crate::chrome::marks::draw_word;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow};
 use crate::icons;
@@ -288,6 +289,9 @@ fn change_tone(c: Change) -> (Color, &'static str) {
 
 /// A filled pill with an uppercase word (`Badge`); returns its width. `top` is where its box starts.
 fn badge(dl: &mut DisplayList, x: f32, y_mid: f32, word: &str, color: Color, size: f32) -> f32 {
+    if crate::look::board() {
+        return draw_word(dl, word, size, x, y_mid, color, color);
+    }
     let st = Style::sans(800.0, size).spacing(1.0);
     let text = word.to_uppercase();
     let px = (size * 0.75).floor();
@@ -428,20 +432,24 @@ pub fn draw_row(dl: &mut DisplayList, placed: &PlacedRow, c: &RowCtx) {
                     let tln = line_metrics(Face::Sans, size).normal;
                     let tw = width("TEST", st);
                     let (bw, bh) = (tw + 18.0 + 2.0, tln + 4.0 + 2.0);
-                    dl.rect(
-                        nx,
-                        (h - bh) / 2.0,
-                        bw,
-                        bh,
-                        BoxStyle::fill(ACCENT_SOFT).radius(bh / 2.0).border(Color::css("#7c8cff77"), 1.0),
-                    );
-                    dl.text(
-                        "TEST",
-                        st,
-                        nx + 1.0 + 9.0,
-                        (h - bh) / 2.0 + 1.0 + 2.0 + baseline_in(Face::Sans, size, tln),
-                        ACCENT,
-                    );
+                    if crate::look::board() {
+                        draw_word(dl, "TEST", size, nx, h / 2.0, ACCENT, ACCENT);
+                    } else {
+                        dl.rect(
+                            nx,
+                            (h - bh) / 2.0,
+                            bw,
+                            bh,
+                            BoxStyle::fill(ACCENT_SOFT).radius(bh / 2.0).border(Color::css("#7c8cff77"), 1.0),
+                        );
+                        dl.text(
+                            "TEST",
+                            st,
+                            nx + 1.0 + 9.0,
+                            (h - bh) / 2.0 + 1.0 + 2.0 + baseline_in(Face::Sans, size, tln),
+                            ACCENT,
+                        );
+                    }
                     nx += bw + gap;
                 }
                 if let Some(b) = &file.badge {

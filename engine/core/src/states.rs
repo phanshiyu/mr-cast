@@ -502,7 +502,7 @@ impl TintMix {
     }
     /// Opacity a dimmed item keeps (`dimOpacity`): ruled out, it recedes but stays readable.
     pub fn dim_opacity(&self) -> f64 {
-        1.0 - 0.5 * self.dim
+        1.0 - (1.0 - crate::steps::dim_level().max(0.5)) * self.dim
     }
 }
 

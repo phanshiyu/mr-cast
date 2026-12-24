@@ -122,10 +122,10 @@ test('svg text too small for the whole scene reads once a camera zooms on it, bu
     [],
   );
   assert.deepEqual(small(await shown([{ camera: 'detail', focus: 'detail', say: 'Zoom in.' }], [])), [
-    'scenes[0].svg: text "pin" (id "tiny") draws about 8.0 px tall on screen during the narration, too small to read; make its font-size at least 15 in viewBox units, or shrink the viewBox, or hide it until a step\'s camera zooms in on it',
+    'scenes[0].svg: text "pin" (id "tiny") draws about 9.7 px tall on screen during the narration, too small to read; make its font-size at least 13 in viewBox units, or shrink the viewBox, or hide it until a step\'s camera zooms in on it',
   ]);
   assert.deepEqual(small(await shown([{ focus: 'detail', say: 'No camera.' }], [])), [
-    'scenes[0].svg: text "pin" (id "tiny") draws about 8.0 px tall on screen, too small to read; make its font-size at least 15 in viewBox units, or shrink the viewBox',
+    'scenes[0].svg: text "pin" (id "tiny") draws about 9.7 px tall on screen, too small to read; make its font-size at least 13 in viewBox units, or shrink the viewBox',
   ]);
 });
 

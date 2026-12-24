@@ -284,6 +284,7 @@ async function loadProject(dir, settings, { write = true } = {}) {
     review,
     reading,
     guide,
+    seconds,
     images: images.manifest,
     lines: formatValidation(result, { storyboard, hunks, seconds }),
   };
@@ -529,7 +530,24 @@ async function validate(argv) {
   // --read-only, for the hook: check the run and write nothing, not even the remembered choices.
   const write = !values['read-only'];
   const { dir, settings } = write ? runFor(values) : { ...currentRun(values), settings: settingsFrom(values) };
-  const { result, lines, review, reading, guide, plan, storyboard } = await loadProject(dir, settings, { write });
+  const project = await loadProject(dir, settings, { write });
+  const { result, review, reading, guide, plan, storyboard, hunks } = project;
+  let { lines } = project;
+  // What only laying the video out finds. The hook's check writes nothing, so it leaves this out.
+  if (write && !result.errors.length) {
+    const { layoutWarnings } = await importRender();
+    const found = await layoutWarnings({
+      storyboard,
+      hunks,
+      voiceover: timingVoiceover(dir, settings),
+      images: project.images,
+      preread: settings.audience === 'preread',
+    });
+    if (found.length) {
+      result.warnings.push(...found);
+      lines = formatValidation(result, { storyboard, hunks, seconds: project.seconds });
+    }
+  }
   // The plan page marks each topic whose pick differs from the one the storyboard says it was written from.
   if (write && !result.errors.length && plan) recordBuilt(dir, plan.plan, storyboard.plan);
   // The verdict stays the last line.

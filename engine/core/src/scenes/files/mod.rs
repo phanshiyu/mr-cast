@@ -186,7 +186,8 @@ impl FilesView {
             if tests > 0 {
                 w += 22.0 + 20.0 + 6.0 + width(&tests_text, sans);
             }
-            let base = top + ascent;
+            // On the board the counts sit on the title's baseline.
+            let base = self.shell.title_baseline(height).unwrap_or(top + ascent);
             let mut x = right - w;
             x += dl.text(&files_text, sans, x, base, MUTED);
             if counted {

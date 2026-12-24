@@ -32,7 +32,8 @@ fn usage() -> ExitCode {
   mr-cast-engine still --props props.json (--frame N | --scene N) [--step k] --out file.png [--scale s]
   mr-cast-engine still --props props.json --scenes 1,2,5..7 [--step k] --out-dir dir
   mr-cast-engine sheet --props props.json --tiles tiles.json --out sheet.png
-  mr-cast-engine voice --model-dir dir --job job.json"
+  mr-cast-engine voice --model-dir dir --job job.json
+  mr-cast-engine check --props props.json"
     );
     ExitCode::from(2)
 }
@@ -386,6 +387,14 @@ fn compare(f: &HashMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Lays out every scene and prints what a viewer could not read, one JSON object a line, for `validate`.
+fn check(f: &HashMap<String, String>) -> Result<(), String> {
+    for (scene, message) in &load(f)?.problems {
+        println!("{}", serde_json::json!({ "scene": scene, "message": message }));
+    }
+    Ok(())
+}
+
 /// Describes an MP4 as JSON (its tracks, their samples and edits, and both kinds of chapters), and with --pcm
 /// writes its voice-over, as it plays, as 16-bit little-endian samples: for the tests and the smoke check.
 fn probe(f: &HashMap<String, String>) -> Result<(), String> {
@@ -442,6 +451,7 @@ fn main() -> ExitCode {
         "sheet" => sheet::sheet(&f, &load(&f)?),
         "compare" => compare(&f),
         "probe" => probe(&f),
+        "check" => check(&f),
         "voice" => voice::command(&f),
         _ => Err(format!("unknown command {cmd}")),
     });

@@ -1,8 +1,9 @@
 // Renders a walkthrough to MP4, PNG stills or contact sheets with the Rust engine (bin/lib/engine.mjs).
 
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { runEngine, stopEngines, writeProps } from './engine.mjs';
+import { locateEngine, runEngine, stopEngines, writeProps } from './engine.mjs';
 import { SHEET_SCENES, sheetNames } from './stills.mjs';
 
 /** Stops what a render started. */
@@ -21,6 +22,32 @@ async function withProps(dir, options, fn) {
     // Kept for debugging, to run the engine on by hand.
     if (process.env.MR_CAST_DEBUG === '1') console.error(`[engine] props in ${props}`);
     else await rm(props, { force: true });
+  }
+}
+
+/**
+ * What a viewer could not read, which only laying the video out finds: notes written over the drawing and labels too
+ * small on the board. Returns warnings, or none when there is no engine already built, since validate does not build one.
+ */
+export async function layoutWarnings(options) {
+  try {
+    if (locateEngine().build) return [];
+  } catch {
+    return [];
+  }
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mr-cast-check-'));
+  try {
+    const lines = await withProps(dir, options, (props) => runEngine(['check', '--props', props]));
+    return lines.map((line) => {
+      const { scene, message } = JSON.parse(line);
+      return `scenes[${scene}].${message}`;
+    });
+  } catch (err) {
+    // The storyboard is valid either way: an engine that cannot lay it out must not fail validate.
+    console.error(`mr-cast: the layout check did not run: ${err.message}`);
+    return [];
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 

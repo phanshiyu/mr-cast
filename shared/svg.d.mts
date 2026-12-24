@@ -27,7 +27,7 @@ export declare function svgGeometry(
   motion?: { transforms?: Record<string, string>; shapes?: Record<string, string> },
 ): {
   boxes: Map<string, SvgBox>;
-  texts: { id?: string; text: string; size: number; box: SvgBox; owners: string[] }[];
+  texts: { id?: string; text: string; size: number; mono: boolean; box: SvgBox; owners: string[] }[];
 };
 /** Where a viewBox lands in a box: scaled to fit whole and centred. */
 export declare function svgStage(

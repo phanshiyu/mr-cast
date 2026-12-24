@@ -9,6 +9,7 @@ use crate::anim::{CLAMP, Easing, Spring, clamped, interpolate, spring};
 use crate::camera::Camera;
 use crate::chrome::callout::header_box;
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit};
+use crate::chrome::marks::draw_word;
 use crate::chrome::shell::{Aside, Shell};
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, Shadow};
@@ -900,6 +901,10 @@ impl TextView {
         dl.group(|dl| {
             dl.fade(appear as f32);
             dl.scale_about(0.85 + 0.15 * appear as f32, 0.0, y + h / 2.0);
+            if crate::look::board() {
+                draw_word(dl, &format!("{risk} risk"), 26.0, 0.0, y + h / 2.0, c, c);
+                return;
+            }
             dl.rect(
                 0.0,
                 y,

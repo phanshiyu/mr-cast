@@ -12,6 +12,9 @@ import { tenths } from './validate-fit.mjs';
 import { checkStateSteps } from './validate-state.mjs';
 import { didYouMean } from './suggest.mjs';
 
+/** How much larger the board's handwriting is drawn (engine/core/src/look.rs HAND_SCALE). */
+const HAND_SCALE = 1.22;
+
 /** The stage a drawing fills: the content box under its header, taller without a title or callout (src/components/theme.ts contentBox). */
 export const stageOf = (s) => ({
   width: 1920 - 104 - 104,
@@ -25,7 +28,7 @@ export const stageOf = (s) => ({
 
 const isStr = (v) => typeof v === 'string';
 
-export function checkSvg(s, p, errors, warnings) {
+export function checkSvg(s, p, errors, warnings, { board = false } = {}) {
   const before = errors.length;
   for (const k of ['title', 'callout'])
     if (s[k] !== undefined && !isStr(s[k])) errors.push(`${p}.${k}: must be a string`);
@@ -60,12 +63,12 @@ export function checkSvg(s, p, errors, warnings) {
 
   const [vx, vy, vw, vh] = viewBox;
   const texts = svgGeometry(root).texts;
-  for (const [n, { at, px, scale }] of [...smallestTexts(s, root, ids, viewBox)].sort((a, b) => a[0] - b[0])) {
+  for (const [n, { at, px, scale }] of [...smallestTexts(s, root, ids, viewBox, board)].sort((a, b) => a[0] - b[0])) {
     const t = texts[n];
     const what = `${p}.svg: text "${t.text.slice(0, 40)}"${t.id ? ` (id "${t.id}")` : ''}`;
     if (px < READABLE_PX)
       warnings.push(
-        `${what} draws about ${tenths(px)} px tall on screen${at === null ? '' : at < 0 ? ' during the narration' : ` at step ${at}`}, too small to read; make its font-size at least ${Math.ceil(READABLE_PX / scale)} in viewBox units, or shrink the viewBox${at === null ? '' : ", or hide it until a step's camera zooms in on it"}`,
+        `${what} draws about ${tenths(px)} px tall on screen${at === null ? '' : at < 0 ? ' during the narration' : ` at step ${at}`}, too small to read; make its font-size at least ${Math.ceil(READABLE_PX / (scale * (board && !t.mono ? HAND_SCALE : 1)))} in viewBox units, or shrink the viewBox${at === null ? '' : ", or hide it until a step's camera zooms in on it"}`,
       );
     const { x, y, width, height } = t.box;
     if (x < vx - 1 || y < vy - 1 || x + width > vx + vw + 1 || y + height > vy + vh + 1)
@@ -109,7 +112,7 @@ const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y 
  * (-1 for the narration) where it is smallest, or null when no step has a camera, so the size is the drawing's own.
  * `scale` is the stage scale times the zoom there. A text that is never drawn is not measured.
  */
-function smallestTexts(s, root, ids, viewBox) {
+function smallestTexts(s, root, ids, viewBox, board) {
   const area = stageOf(s);
   const stage = svgStage(viewBox, area);
   const { shots, moves } = cameraShots(s);
@@ -130,7 +133,8 @@ function smallestTexts(s, root, ids, viewBox) {
     const shown = viewRect(view, area);
     texts.forEach((t, i) => {
       if (t.owners.some((id) => state.hidden[`s:${id}`]) || !meets(onStage(t.box), shown)) return;
-      const px = t.size * stage.scale * view.zoom;
+      // The board writes a drawing's words by hand, larger.
+      const px = t.size * stage.scale * view.zoom * (board && !t.mono ? HAND_SCALE : 1);
       if (!out.has(i) || px < out.get(i).px)
         out.set(i, { at: moves ? n - 1 : null, px, scale: stage.scale * view.zoom });
     });

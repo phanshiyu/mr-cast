@@ -4,6 +4,7 @@
 use super::model::{Part, ShownFile};
 use crate::anim::{CLAMP, Spring, interpolate, spring};
 use crate::chrome::fittext::{TextOpts, draw_fit};
+use crate::chrome::marks::draw_word;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow, Stroke, svg_path};
 use crate::icons;
@@ -412,6 +413,9 @@ fn weight_color(weight: &str) -> Color {
 }
 
 fn tag(dl: &mut DisplayList, x: f32, y: f32, word: &str, color: Color) -> f32 {
+    if crate::look::board() {
+        return draw_word(dl, word, TAG_FONT, x, y + TAGS_H as f32 / 2.0, color, color);
+    }
     let st = Style::sans(800.0, TAG_FONT).spacing(1.2);
     let text = word.to_uppercase();
     let w = width(&text, st) + 18.0 + 2.0;
