@@ -8,7 +8,7 @@
 pub mod motion;
 pub mod tree;
 
-use super::media::{self, drop_shadow_filter_in, hash64, raster_svg, xml_escape};
+use super::media::{self, drop_shadow_filter_in, raster_svg_again, xml_escape};
 use super::{Frame, SceneInput, SceneView};
 use crate::anim::{Spring, spring};
 use crate::camera::View;
@@ -904,8 +904,8 @@ impl SceneView for Svg {
             let ink = self.shell.ink_alpha(f.frame, f.duration);
             self.pen.draw_faded(dl, view, f.frame, f.segments, &|_| None, ink, |dl| {
                 let (px, py) = self.pixels(view);
-                if let Some(p) = raster_svg(&svg, px, py) {
-                    dl.image(Arc::new(p), hash64(&svg), rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32);
+                if let Some((key, p)) = raster_svg_again(&svg, px, py) {
+                    dl.image(p, key, rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32);
                 }
             })
         });

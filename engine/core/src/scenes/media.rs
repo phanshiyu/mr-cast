@@ -138,6 +138,29 @@ pub fn raster_svg(svg: &str, w: u32, h: u32) -> Option<Pixmap> {
     Some(pixmap)
 }
 
+thread_local! {
+    /// The last drawing this thread rasterized, with its hash and size.
+    static LAST: std::cell::RefCell<Option<Raster>> = const { std::cell::RefCell::new(None) };
+}
+
+type Raster = (u64, (u32, u32), std::sync::Arc<Pixmap>);
+
+/// [`raster_svg`] and the markup's hash, keeping the last picture: most frames of a drawing are the one before, and
+/// rasterizing is most of what such a frame costs.
+pub fn raster_svg_again(svg: &str, w: u32, h: u32) -> Option<(u64, std::sync::Arc<Pixmap>)> {
+    let key = hash64(svg);
+    LAST.with_borrow_mut(|last| {
+        if let Some((k, size, p)) = last
+            && (*k, *size) == (key, (w, h))
+        {
+            return Some((key, p.clone()));
+        }
+        let p = std::sync::Arc::new(raster_svg(svg, w, h)?);
+        *last = Some((key, (w, h), p.clone()));
+        Some((key, p))
+    })
+}
+
 /// A hash of text, to name a rasterized frame for frame equality.
 pub fn hash64(text: &str) -> u64 {
     use std::hash::{Hash, Hasher};
