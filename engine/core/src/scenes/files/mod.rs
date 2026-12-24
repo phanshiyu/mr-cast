@@ -7,6 +7,7 @@ mod tree;
 
 use super::{Frame, SceneInput, SceneView};
 use crate::chrome::callout::header_box;
+use crate::chrome::marks::word_width;
 use crate::chrome::shell::{Aside, Shell};
 use crate::display::DisplayList;
 use crate::icons;
@@ -106,8 +107,19 @@ fn files_boxes(l: &tree::FilesLayout) -> LayoutBoxes {
     let mut obstacles = Vec::new();
     for p in &l.rows {
         let left = p.x + l.name_x + p.row.depth() as f64 * l.indent;
-        let name =
+        let mut name =
             Bx::new(left, p.y + 4.0, (icon_w + p.name.width).min(l.name_x + l.name_w - (left - p.x)), l.row_h - 8.0);
+        // By hand a box goes round its target loosely: kept inside the row, and round the whole of a test's badge.
+        if crate::look::board() {
+            let badge = match &p.row {
+                tree::TreeRow::File { file, .. } if file.test => {
+                    let size = js_round(l.font * 0.58) as f32;
+                    f64::from(word_width("TEST", size)) + js_round(l.font * 0.4)
+                }
+                _ => 0.0,
+            };
+            name = Bx::new(name.x, p.y + 9.0, name.width + badge, l.row_h - 18.0);
+        }
         obstacles.push(name);
         let tree::TreeRow::File { file, .. } = &p.row else { continue };
         out.add(format!("f:{}", file.path), name);

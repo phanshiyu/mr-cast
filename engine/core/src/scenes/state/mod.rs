@@ -217,8 +217,10 @@ impl StateView {
         .radius(h / 2.0);
         // Shadows, bottom first (CSS lists the top one first).
         if g > 0.0 {
-            style = style.shadow(Shadow::new(0.0, 0.0, 40.0 * g, ACCENT_GLOW));
-            let mut r = Shadow::new(0.0, 0.0, 0.0, ACCENT);
+            // A green line round a removed or changed state muddies its tone, so the board lights it in its own.
+            let own = tone.map(|t| t.color).or(removed.then_some(DEL)).filter(|_| crate::look::board());
+            style = style.shadow(Shadow::new(0.0, 0.0, 40.0 * g, own.map_or(ACCENT_GLOW, |c| c.alpha(0.5))));
+            let mut r = Shadow::new(0.0, 0.0, 0.0, own.unwrap_or(ACCENT));
             r.spread = 4.0 * g;
             style = style.shadow(r);
         }
