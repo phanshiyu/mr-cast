@@ -87,12 +87,15 @@ pub struct Shell {
     pub hold_out: bool,
     /// The least height the header takes, so every scene of a held picture lays it out in the same box.
     pub header_min: f32,
+    /// Whether the scene is a sketch, not real data: the board says so after its title.
+    sketch: bool,
 }
 
 impl Shell {
     pub fn new(scene: &Value) -> Shell {
         let (eyebrow, title) = shell_fits(scene);
-        Shell { eyebrow, title, hold_in: false, hold_out: false, header_min: 0.0 }
+        let sketch = scene.get("illustrative").and_then(Value::as_bool) == Some(true);
+        Shell { eyebrow, title, hold_in: false, hold_out: false, header_min: 0.0, sketch }
     }
 
     /// The header's height with an aside `aside_h` tall (0 without one).
@@ -101,8 +104,9 @@ impl Shell {
     }
 
     fn label_height(&self) -> f32 {
-        fit_height(&self.eyebrow, LineHeight::Normal)
-            + self.title.as_ref().map_or(0.0, |t| 10.0 + fit_height(t, LineHeight::Normal))
+        let title = self.title.as_ref().map_or(0.0, |t| 10.0 + fit_height(t, LineHeight::Normal));
+        // The board draws no chapter label.
+        if crate::look::board() { title } else { fit_height(&self.eyebrow, LineHeight::Normal) + title }
     }
 
     /// The content box below a header with an aside `aside_h` tall (0 without one).
@@ -134,7 +138,7 @@ impl Shell {
                 // On the board the chapter label is left out and the title is lettered by hand, written on as the
                 // scene starts.
                 if let Some(t) = &self.title {
-                    hand_title(dl, t, SAFE.left, top, frame);
+                    hand_title(dl, t, SAFE.left, top, frame, self.sketch);
                 }
                 if let Some(a) = &aside {
                     (a.draw)(dl, 1920.0 - SAFE.right, SAFE.top + header - a.height);
@@ -241,11 +245,17 @@ fn title_written(t: &Fit, frame: f64) -> f64 {
     ((frame - HAND_START) / (chars.max(1) as f64 * HAND_FRAMES_PER_CHAR)).clamp(0.0, 1.0)
 }
 
-/// The title lettered by hand in orange at (x, top), revealed left to right, line by line, as it is written.
-fn hand_title(dl: &mut DisplayList, t: &Fit, x: f32, top: f32, frame: f64) {
-    use crate::text::{Face, Style, baseline_in, shape};
+/// The size and line height a title is lettered at.
+fn hand_title_line(t: &Fit) -> (f32, f32) {
     let size = t.size as f32 * HAND_TITLE_SCALE;
-    let lh = (size * 1.15).round();
+    (size, (size * 1.15).round())
+}
+
+/// The title lettered by hand in chalk at (x, top), revealed left to right, line by line, as it is written, and after
+/// a sketch's, "(a sketch)".
+fn hand_title(dl: &mut DisplayList, t: &Fit, x: f32, top: f32, frame: f64, sketch: bool) {
+    use crate::text::{Face, Style, baseline_in, shape};
+    let (size, lh) = hand_title_line(t);
     let lines = title_lines(t);
     let total: f64 = lines.iter().map(|l| l.chars().count().max(1) as f64).sum();
     let written = title_written(t, frame);
@@ -263,14 +273,26 @@ fn hand_title(dl: &mut DisplayList, t: &Fit, x: f32, top: f32, frame: f64) {
         if p < 1.0 {
             dl.push_clip(x - 20.0, y - 20.0, run.width * p as f32 + 20.0, lh + 40.0, 0.0);
         }
-        dl.run(run.clone(), x, base, crate::look::ORANGE);
+        dl.run(run.clone(), x, base, crate::look::CHALK);
         if p < 1.0 {
             dl.pop_clip();
+        }
+        if sketch && i + 1 == lines.len() && p >= 1.0 {
+            let tag = shape("(a sketch)", Style::new(Face::Hand, 600.0, size * 0.6));
+            dl.run(tag, x + run.width + 20.0, base, crate::look::CHALK_MUTED);
         }
     }
 }
 
 impl Shell {
+    /// On the board, the baseline of the title's first line, for what sits level with it at the header's right.
+    pub fn title_baseline(&self, aside_h: f32) -> Option<f32> {
+        use crate::text::{Face, baseline_in};
+        let t = self.title.as_ref().filter(|_| crate::look::board())?;
+        let (size, lh) = hand_title_line(t);
+        Some(self.header_top(aside_h) + baseline_in(Face::Hand, size, lh))
+    }
+
     /// The top of the header's labels, where the title is lettered on the board.
     pub fn header_top(&self, aside_h: f32) -> f32 {
         SAFE.top + self.header_height(aside_h) - self.label_height()

@@ -113,7 +113,10 @@ pub fn build_frame(project: &Project, frame: u32) -> DisplayList {
         if let Some(fit) = &project.sources[i] {
             chrome::shell::draw_source_line(&mut dl, fit, local, t.duration);
         }
-        if let Some(fit) = &project.sketches[i] {
+        // The board writes it after the title instead, where there is one.
+        let titled =
+            project.props.storyboard.scenes[i].get("title").and_then(|t| t.as_str()).is_some_and(|t| !t.is_empty());
+        if let Some(fit) = project.sketches[i].as_ref().filter(|_| !(look::board() && titled)) {
             chrome::shell::draw_illustrative(&mut dl, fit, local, t.duration);
         }
         // On the board the scene is recoloured and its text written by hand; the captions, drawn after, keep their own

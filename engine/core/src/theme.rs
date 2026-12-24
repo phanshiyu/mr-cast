@@ -66,8 +66,12 @@ pub fn code_columns(text: &str) -> usize {
 
 const HEADER_EYEBROW: f64 = 26.0 + 36.0;
 const HEADER_TITLE: f64 = 70.0;
+/// The space between the board's title and its content.
+const BOARD_HEADER_GAP: f64 = 36.0;
 
 /// Size of SceneShell's content box as the layout code assumes it (`contentBox`).
 pub fn content_box(has_title: bool) -> (f64, f64) {
-    (1920.0 - 104.0 - 104.0, 1080.0 - 64.0 - 150.0 - HEADER_EYEBROW - if has_title { HEADER_TITLE } else { 0.0 })
+    // The board draws no chapter label, so its height is the content's.
+    let eyebrow = if crate::look::board() { BOARD_HEADER_GAP } else { HEADER_EYEBROW };
+    (1920.0 - 104.0 - 104.0, 1080.0 - 64.0 - 150.0 - eyebrow - if has_title { HEADER_TITLE } else { 0.0 })
 }

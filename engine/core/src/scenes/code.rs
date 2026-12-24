@@ -142,6 +142,8 @@ struct Morph {
 
 struct CodeView {
     shell: Shell,
+    /// Whether the content box is the one under a title.
+    titled: bool,
     hunk: Hunk,
     tokens: Vec<TokenLine>,
     view: View,
@@ -538,7 +540,9 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let Some(hunk) = input.props.hunks.get(&scene.hunk_id).cloned() else {
         return Err(format!("hunk {} not found", scene.hunk_id));
     };
-    let (bw, bh) = content_box(false);
+    // A titled scene on the board starts under its title.
+    let titled = crate::look::board() && raw.get("title").and_then(Value::as_str).is_some_and(|t| !t.is_empty());
+    let (bw, bh) = content_box(titled);
     let stepped = !scene.steps.is_empty();
     let flow: Option<Vec<&CodeStep>> = if stepped {
         scene.steps.iter().all(|s| s.label.is_some()).then(|| scene.steps.iter().collect())
@@ -682,6 +686,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         marks: Vec::new(),
         first_row: Vec::new(),
         shell: Shell::new(raw),
+        titled,
         path,
         header,
         diagram_top: steps.as_ref().map_or(0.0, |s| ((panel_h - s.height - flow_block) / 2.0).max(0.0)) as f32,
@@ -795,7 +800,7 @@ impl CodeView {
     /// each hunk line belongs to.
     fn code_targets(&self, steps: &[Value], range_of: &[Option<usize>], k: usize) -> Option<MarkTargets> {
         let step = steps.get(k)?;
-        let (bw, bh) = content_box(false);
+        let (bw, bh) = content_box(self.titled);
         let panel_top = HEADER_H as f64 + HEADER_GAP as f64;
         let viewport_top = panel_top + PANEL_PAD as f64;
         let font = self.font as f64;
