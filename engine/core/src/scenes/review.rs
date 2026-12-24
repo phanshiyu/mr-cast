@@ -18,6 +18,8 @@ use serde::Deserialize;
 
 const START: f64 = 12.0;
 const MAX_FONT: i32 = 30;
+/// The board writes a short list larger.
+const BOARD_MAX_FONT: i32 = 36;
 const LINE_HEIGHT: f64 = 1.3;
 const PILL_W: f64 = 104.0;
 const ROW_PAD_X: f64 = 22.0;
@@ -78,7 +80,8 @@ fn attempt(findings: &[&Finding], width: f64, font: f64) -> (Layout, bool) {
 fn layout(findings: &[&Finding], width: f64, height: f64) -> Layout {
     let min = Slot::named("findingClaim", 0.0).min as i32;
     let mut last = attempt(findings, width, min as f64).0;
-    for font in (min..=MAX_FONT).rev() {
+    let max = if crate::look::board() && findings.len() <= 4 { BOARD_MAX_FONT } else { MAX_FONT };
+    for font in (min..=max).rev() {
         let (l, fits) = attempt(findings, width, font as f64);
         if l.height <= height && fits {
             return l;
@@ -104,7 +107,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let all = findings(&input.props.storyboard);
     let ordered = by_severity(&all);
     let layout = layout(&ordered, bw, bh);
-    let top = (bh - layout.height).max(0.0) * 0.3;
+    let top = (bh - layout.height).max(0.0) * if crate::look::board() { 0.5 } else { 0.3 };
     Ok(Box::new(ReviewView { shell: Shell::new(input.scene), layout, top: top as f32, box_w: bw as f32 }))
 }
 

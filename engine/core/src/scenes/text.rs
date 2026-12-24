@@ -8,11 +8,11 @@ use super::{Frame, SceneInput, SceneView, parse};
 use crate::anim::{CLAMP, Easing, Spring, clamped, interpolate, spring};
 use crate::camera::Camera;
 use crate::chrome::callout::header_box;
-use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit};
+use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, drawn_width};
 use crate::chrome::marks::draw_word;
 use crate::chrome::shell::{Aside, Shell};
 use crate::color::Color;
-use crate::display::{BoxStyle, DisplayList, Paint, Shadow};
+use crate::display::{BoxStyle, DisplayList, Paint, PathBuilder, Shadow, Stroke};
 use crate::icons;
 use crate::marks::geometry::Bx;
 use crate::marks::{Board, MarkTargets, Refs, StepRefs, resolve_ref};
@@ -188,6 +188,34 @@ struct TextBlock {
     note: Option<Fit>,
     indent: f64,
     height: f64,
+    /// The width the block is centred in: on the board, a lone lead stands in the middle.
+    centred: Option<f64>,
+}
+
+impl TextBlock {
+    /// How far right of the left edge something `w` wide starts.
+    fn offset(&self, w: f64) -> f64 {
+        self.centred.map_or(0.0, |full| ((full - w) / 2.0).max(0.0))
+    }
+
+    fn opts(&self, color: Color) -> TextOpts {
+        match self.centred {
+            Some(full) => TextOpts::new(color).centered(full as f32),
+            None => TextOpts::new(color),
+        }
+    }
+}
+
+/// How wide a lead is drawn, its unit beside it: by hand on the board, so measured by hand.
+fn lead_width(l: &LeadFit) -> f64 {
+    let drawn = |f: &Fit| f.lines.iter().map(|line| f64::from(drawn_width(f, line, None))).fold(0.0, f64::max);
+    if l.kind == "number" && l.count.is_some() {
+        let st = Style::sans(800.0, l.main.size as f32).spacing(l.main.font.letter_spacing as f32);
+        let figure = f64::from(width(&l.main.text, crate::look::drawn(st)));
+        figure + l.unit.as_ref().map_or(0.0, |u| l.main.size * 0.1 + drawn(u))
+    } else {
+        drawn(&l.main)
+    }
 }
 
 struct SideLayout {
@@ -368,7 +396,7 @@ fn fit_block(o: &Fields, full: f64, at: Where, scale: f64) -> TextBlock {
     let height = kicker.as_ref().map_or(0.0, |k| k.height + Gap::KICKER)
         + lead_h
         + note.as_ref().map_or(0.0, |n| Gap::NOTE + rule_h + n.height);
-    TextBlock { kicker, lead, note, indent, height }
+    TextBlock { kicker, lead, note, indent, height, centred: None }
 }
 
 fn items_height(items: &[Fit], gap: f64) -> f64 {
@@ -398,7 +426,9 @@ fn layout_text(scene: &TextScene, values: &crate::states::Values) -> TextLayout 
     let inner = if asked { width * (1.0 - QUESTION_ROOM) } else { width };
     let mut scale = 1.0;
     loop {
-        let block = fit_block(&own, width, if listed { Where::List } else { Where::Alone }, scale);
+        let mut block = fit_block(&own, width, if listed { Where::List } else { Where::Alone }, scale);
+        let lone = matches!(own.lead(), Some(("number" | "term" | "headline", _)));
+        block.centred = (crate::look::board() && lone && !listed).then_some(width);
         let above = block.height + if scene.risk.is_some() { Gap::RISK + Gap::RISK_H } else { 0.0 };
         let items = if scene.own.items.is_empty() {
             Vec::new()
@@ -449,6 +479,23 @@ fn layout_text(scene: &TextScene, values: &crate::states::Values) -> TextLayout 
         }
         scale -= 0.05;
     }
+}
+
+/// A question mark `size` tall in one stroke of the pen and its dot, as a hand draws a big one.
+fn draw_question(dl: &mut DisplayList, cx: f32, cy: f32, size: f32) {
+    let at = |x: f32, y: f32| (cx + x * size, cy + y * size);
+    let mut pb = PathBuilder::new();
+    let (x, y) = at(-0.17, -0.2);
+    pb.move_to(x, y);
+    for [a, b, c] in [[(-0.17, -0.44), (0.2, -0.44), (0.19, -0.21)], [(0.18, -0.05), (0.0, -0.04), (0.0, 0.13)]] {
+        let (a, b, c) = (at(a.0, a.1), at(b.0, b.1), at(c.0, c.1));
+        pb.cubic_to(a.0, a.1, b.0, b.1, c.0, c.1);
+    }
+    if let Some(path) = pb.finish() {
+        dl.path(path, None, Some(Stroke::solid(ACCENT, size * 0.035).rounded()));
+    }
+    let (x, y) = at(0.0, 0.3);
+    dl.circle(x, y, size * 0.028, ACCENT);
 }
 
 struct DiffStats {
@@ -677,19 +724,24 @@ fn part_boxes(scene: &TextScene, l: &TextLayout, w: f32, h: f32) -> Vec<(String,
     let mut out = Vec::new();
     let mut y = s.block as f64;
     if let Some(k) = &b.kicker {
-        out.push(("t:kicker".to_string(), Bx::new(x, y, k.width, k.height)));
+        out.push(("t:kicker".to_string(), Bx::new(x + b.offset(k.width), y, k.width, k.height)));
         y += k.height + Gap::KICKER;
     }
     if let Some(lead) = &b.lead {
         let lw = lead.main.width + lead.unit.as_ref().map_or(0.0, |u| lead.main.size * 0.1 + u.width);
         let lh = lead.main.height.max(lead.unit.as_ref().map_or(0.0, |u| u.height));
-        out.push(("t:lead".to_string(), Bx::new(x, y, lw, lh)));
+        out.push(("t:lead".to_string(), Bx::new(x + b.offset(lw), y, lw, lh)));
     }
     if let Some(n) = &b.note {
         let nx = if b.lead.as_ref().is_some_and(|l| l.kind == "quote") { 58.0 } else { 0.0 };
         out.push((
             "t:note".to_string(),
-            Bx::new(x, s.block as f64 + block_dom_height(b) - n.height, n.width + nx, n.height),
+            Bx::new(
+                x + b.offset(n.width + nx),
+                s.block as f64 + block_dom_height(b) - n.height,
+                n.width + nx,
+                n.height,
+            ),
         ));
     }
     for (i, (item, &top)) in l.items.iter().zip(&s.items).enumerate() {
@@ -750,17 +802,19 @@ impl TextView {
     }
 
     /// A lead drawn as its field says; a number's figure in gradient display type while and after it counts.
-    fn draw_lead(dl: &mut DisplayList, l: &LeadFit, x: f32, y: f32, figure: Option<&str>, tone: Option<&str>) {
+    fn draw_lead(dl: &mut DisplayList, b: &TextBlock, l: &LeadFit, y: f32, figure: Option<&str>, tone: Option<&str>) {
         if l.kind != "number" || l.count.is_none() {
-            draw_fit(dl, &l.main, x, y, TextOpts::new(TEXT));
+            draw_fit(dl, &l.main, b.indent as f32, y, b.opts(TEXT));
             return;
         }
+        let x = b.indent as f32 + b.offset(lead_width(l)) as f32;
         let text = figure.unwrap_or(&l.main.text);
         let size = l.main.size as f32;
         let st = Style::sans(800.0, size).spacing(l.main.font.letter_spacing as f32);
         let base = y + baseline_in(Face::Sans, size, size);
         let run = shape(text, st);
-        let w = run.width;
+        // On the board it is written by hand, so the unit goes after the hand's width.
+        let w = width(text, crate::look::drawn(st));
         // `linear-gradient(180deg, #fff 10%, mid 60%, end 100%)` over the figure's box, size tall plus 4% padding.
         let (mid, end) = match tone {
             Some(t) if t != "accent" => (theme::tone(t).0.alpha(0xaa as f32 / 255.0), theme::tone(t).0),
@@ -772,7 +826,11 @@ impl TextView {
             end: (0.0, y + size * 1.04),
             stops: vec![(0.1, Color::css("#ffffff")), (0.6, mid), (1.0, end)],
         };
-        dl.run_paint(run, x, base, fill);
+        if crate::look::board() {
+            dl.run(run, x, base, TEXT);
+        } else {
+            dl.run_paint(run, x, base, fill);
+        }
         if let Some(u) = &l.unit {
             let ub = baseline_in(Face::Sans, u.size as f32, u.size as f32 * 1.05);
             draw_fit(dl, u, x + w + size * 0.1, base - ub, TextOpts::new(MUTED).line_height(LineHeight::Times(1.05)));
@@ -821,11 +879,11 @@ impl TextView {
                 let old_k = before.and_then(|p| p.kicker.as_ref()).filter(|o| !same(Some(o), Some(k)));
                 let old = old_k.map(|o| {
                     move |dl: &mut DisplayList| {
-                        draw_fit(dl, o, x, y, TextOpts::new(MUTED));
+                        draw_fit(dl, o, x, y, b.opts(MUTED));
                     }
                 });
                 swap(dl, old.as_ref().map(|f| f as &dyn Fn(&mut DisplayList)), &|dl| {
-                    draw_fit(dl, k, x, y, TextOpts::new(MUTED));
+                    draw_fit(dl, k, x, y, b.opts(MUTED));
                 });
             });
             y += (k.height + Gap::KICKER) as f32;
@@ -842,17 +900,19 @@ impl TextView {
                     let size = l.main.size as f32 * QUOTE_SCALE as f32;
                     let st = Style::sans(800.0, size);
                     let base = -l.main.size as f32 * 0.5 + baseline_in(Face::Sans, size, size);
+                    // By hand the mark sits clear of the first letter.
+                    let (qx, qy) = if crate::look::board() { (-24.0, -12.0) } else { (0.0, 0.0) };
                     dl.group(|dl| {
                         dl.fade(0.9);
-                        dl.text("“", st, 0.0, base, ink);
+                        dl.text("“", st, qx, base + qy, ink);
                     });
                 }
                 let counting = l.kind == "number" && figure.is_some();
                 let old_l =
                     before.and_then(|p| p.lead.as_ref()).filter(|o| !counting && !same(Some(&o.main), Some(&l.main)));
-                let old = old_l.map(|o| move |dl: &mut DisplayList| Self::draw_lead(dl, o, x, y, None, tone));
+                let old = old_l.map(|o| move |dl: &mut DisplayList| Self::draw_lead(dl, b, o, y, None, tone));
                 swap(dl, old.as_ref().map(|f| f as &dyn Fn(&mut DisplayList)), &|dl| {
-                    Self::draw_lead(dl, l, x, y, figure.as_deref(), tone)
+                    Self::draw_lead(dl, b, l, y, figure.as_deref(), tone)
                 });
             });
             y += lead_dom_height(l) as f32;
@@ -864,7 +924,8 @@ impl TextView {
                 let kind = blk.lead.as_ref().map(|l| l.kind);
                 if kind == Some("term") {
                     // The rule's top margin collapses into the note's.
-                    dl.rect(x, ny, RULE_W as f32, RULE_H as f32, BoxStyle::fill(ink).radius(4.0));
+                    let rx = x + blk.offset(f64::from(RULE_W as f32)) as f32;
+                    dl.rect(rx, ny, RULE_W as f32, RULE_H as f32, BoxStyle::fill(ink).radius(4.0));
                     ny += (RULE_H + Gap::RULE) as f32;
                 }
                 let color = if note_e.glow > 0.0 {
@@ -880,7 +941,7 @@ impl TextView {
                     dl.rect(nx, ny + h / 2.0 - 1.5, 40.0, 3.0, BoxStyle::fill(ink).radius(2.0));
                     nx += 58.0;
                 }
-                draw_fit(dl, n, nx, ny, TextOpts::new(color));
+                draw_fit(dl, n, nx, ny, blk.opts(color));
             };
             dl.group(|dl| {
                 enter(dl, 14.0, note_e);
@@ -997,6 +1058,10 @@ impl SceneView for TextView {
                     dl.group(|dl| {
                         dl.fade((p * e.opacity) as f32);
                         dl.scale_about(0.9 + 0.1 * p as f32, cx, cy);
+                        if crate::look::board() {
+                            draw_question(dl, cx, cy, size);
+                            return;
+                        }
                         let (x0, y0) = (cx - gw / 2.0, cy - size * 0.4);
                         let base = y0 + baseline_in(Face::Sans, size, size * 0.8);
                         // `linear-gradient(160deg, accent 0%, rgba(124,140,255,0.08) 85%)` over the mark's box.

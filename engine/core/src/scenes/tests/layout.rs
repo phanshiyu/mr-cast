@@ -7,6 +7,8 @@ use crate::textfit::{Family, Fit, Font, Slot, fit_text, fit_text_at, measure};
 use crate::timing::js_round;
 
 const MAX_FONT: i32 = 25;
+/// The board's table is written larger when it fits.
+const BOARD_MAX_FONT: i32 = 32;
 const MIN_FONT: i32 = 15;
 const COL_GAP: f64 = 12.0;
 const ROW_GAP: f64 = 8.0;
@@ -52,7 +54,9 @@ pub fn tag_font(tag: Tag, size: f64) -> Font {
 }
 
 fn tag_width(tag: Option<Tag>, size: f64) -> f64 {
-    tag.map_or(0.0, |t| measure(t.text(), &tag_font(t, size)) + TAG_GAP)
+    // A word written by hand takes more room than the same one set in type.
+    let by_hand = if crate::look::board() { 1.3 } else { 1.0 };
+    tag.map_or(0.0, |t| measure(t.text(), &tag_font(t, size)) * by_hand + TAG_GAP)
 }
 
 pub struct PlacedCell {
@@ -89,6 +93,8 @@ pub struct Layout {
     pub cols: Vec<Col>,
     pub names_col: Option<Col>,
     pub rows: Vec<PlacedRow>,
+    /// On the board, rows that would each say only that they are not tested say it once, under the list.
+    pub none_tested: Option<(Fit, f64)>,
     pub foot_y: f64,
     pub subject: Option<Fit>,
     pub counts: String,
@@ -284,6 +290,11 @@ fn attempt(inp: &Inputs, m: Matrix, width: f64, font: f64, added: usize, max_lin
         (names_w > 0.0).then(|| Col { x, w: names_w, title: fit_text("Tests", &head_slot(names_w - pad_x)) });
     let right = names_col.as_ref().map_or(x - COL_GAP, |c| c.x + c.w);
 
+    let bare = |r: &Row| {
+        let gap = r.situation.gap.as_deref().unwrap_or("").trim();
+        r.gap && (gap.is_empty() || gap.eq_ignore_ascii_case("not tested"))
+    };
+    let none = crate::look::board() && m.rows.len() > 1 && m.rows.iter().all(bare);
     let mut placed: Vec<PlacedRow> = Vec::new();
     let mut y = HEAD_H;
     for (r, row) in m.rows.iter().enumerate() {
@@ -299,7 +310,8 @@ fn attempt(inp: &Inputs, m: Matrix, width: f64, font: f64, added: usize, max_lin
         let mut h = when.lines.len() as f64 * line_height;
         let mut bar: Option<(Bx, Fit)> = None;
         let mut cells: Vec<PlacedCell> = Vec::new();
-        if row.gap {
+        if none {
+        } else if row.gap {
             let bar_x = cols.first().map_or(when_w + COL_GAP, |c| c.x);
             let text = fit_at(
                 &format!("✗ {}", sit.gap.as_deref().unwrap_or("")),
@@ -349,6 +361,12 @@ fn attempt(inp: &Inputs, m: Matrix, width: f64, font: f64, added: usize, max_lin
         placed.push(PlacedRow { b: Bx { x: 0.0, y, w: right, h }, when, count, cells, bar, names });
         y += h + ROW_GAP;
     }
+    let none_tested = none.then(|| {
+        let text = fit_at("✗ None of these is tested", "testGap", right, font, 1);
+        let at = y;
+        y += line_height + 2.0 * pad_y + ROW_GAP;
+        (text, at)
+    });
     let foot_y = y - ROW_GAP + FOOT_GAP;
     let subject = inp.subject.map(|s| {
         let mut slot = Slot::named("testSubject", right * 0.55);
@@ -370,6 +388,7 @@ fn attempt(inp: &Inputs, m: Matrix, width: f64, font: f64, added: usize, max_lin
             cols,
             names_col,
             rows: placed,
+            none_tested,
             foot_y,
             subject,
             counts,
@@ -387,11 +406,19 @@ pub fn layout_tests(inp: &Inputs, width: f64, height: f64, added: usize) -> Layo
     let build = |w: f64, font: f64, lines: usize| {
         attempt(inp, matrix(inp.outcomes, inp.situations, inp.tests), w, font, added, lines)
     };
-    for font in (MIN_FONT..=MAX_FONT).rev() {
-        let (l, fits) = build(width, font as f64, 2);
-        if fits && l.height <= height {
-            return l;
+    let fitting = |max: i32| {
+        (MIN_FONT..=max).rev().find_map(|font| {
+            let (l, fits) = build(width, font as f64, 2);
+            (fits && l.height <= height).then_some(l)
+        })
+    };
+    if let Some(l) = fitting(MAX_FONT) {
+        if crate::look::board() {
+            // The board writes it larger, unless that would cost the column naming the tests.
+            let larger = fitting(BOARD_MAX_FONT).filter(|b| b.names_col.is_some() == l.names_col.is_some());
+            return larger.unwrap_or(l);
         }
+        return l;
     }
     let (last, _) = build(width, MIN_FONT as f64, 3);
     if last.height <= height {

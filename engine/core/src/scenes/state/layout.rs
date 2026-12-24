@@ -341,7 +341,13 @@ fn cubic_route(p0: Pt, c1: Pt, c2: Pt, tip: Pt, box_: Option<(&Fit, f64, f64)>) 
     }
 }
 
-pub fn layout_state(states: &[StateNode], transitions: &[StateTransition], initial: Option<&str>) -> StateLayout {
+/// With `wrap`, a chain of states is laid out in two rows, the second running back under the first.
+pub fn layout_state(
+    states: &[StateNode],
+    transitions: &[StateTransition],
+    initial: Option<&str>,
+    wrap: bool,
+) -> StateLayout {
     let ids: HashSet<&str> = states.iter().map(|s| s.id.as_str()).collect();
     let edge_idx: Vec<usize> = (0..transitions.len())
         .filter(|&i| ids.contains(transitions[i].from.as_str()) && ids.contains(transitions[i].to.as_str()))
@@ -356,6 +362,23 @@ pub fn layout_state(states: &[StateNode], transitions: &[StateTransition], initi
         columns[layer_of[&s.id]].push(i);
     }
     order_columns(states, &mut columns, &edges, &layer_of, &unreachable);
+    // Only a plain chain folds: one state a column, and no edge but from a state to its neighbour.
+    let chain = wrap
+        && columns.len() >= 4
+        && columns.iter().all(|c| c.len() == 1)
+        && edges.iter().all(|e| layer_of[&e.from].abs_diff(layer_of[&e.to]) == 1);
+    let mut column_of = layer_of.clone();
+    if chain {
+        let count = columns.len();
+        let half = count.div_ceil(2);
+        let folded: Vec<usize> = columns.iter().map(|c| c[0]).collect();
+        columns = vec![Vec::new(); half];
+        for (k, &s) in folded.iter().enumerate() {
+            let column = if k < half { k } else { 2 * half - 1 - k };
+            column_of.insert(states[s].id.clone(), column);
+            columns[column].push(s);
+        }
+    }
     let st_ix: HashMap<&str, usize> = states.iter().enumerate().map(|(i, s)| (s.id.as_str(), i)).collect();
 
     let loop_count = |id: &str| edges.iter().filter(|e| e.from == id && e.to == id).count();
@@ -377,7 +400,8 @@ pub fn layout_state(states: &[StateNode], transitions: &[StateTransition], initi
             .map(|(i, &s)| if i == 0 { 0.0 } else { ROW_GAP + loop_reserve(&states[s].id) })
             .collect();
         let body_h = col.len() as f64 * STATE_H + gaps.iter().sum::<f64>();
-        let mut y = -body_h / 2.0;
+        // A folded chain keeps its two rows level, whether or not a column holds both.
+        let mut y = if chain { -(STATE_H + ROW_GAP / 2.0) } else { -body_h / 2.0 };
         for (row, &s) in col.iter().enumerate() {
             y += gaps[row];
             let w = state_width(&states[s]);
@@ -411,7 +435,7 @@ pub fn layout_state(states: &[StateNode], transitions: &[StateTransition], initi
         ((k - (g.len() as f64 - 1.0) / 2.0) * SPREAD, g.len())
     };
 
-    let layer_of_e = |id: &str| layer_of[id];
+    let layer_of_e = |id: &str| column_of[id];
     let span = |i: usize| (layer_of_e(&edges[i].from) as i64 - layer_of_e(&edges[i].to) as i64).unsigned_abs() as usize;
     let mut arc_plans: HashMap<usize, (bool, usize, bool, bool)> = HashMap::new();
     let mut arc_list: Vec<(usize, usize, usize, bool, usize)> = Vec::new(); // edge, lo, hi, above, level
@@ -512,7 +536,7 @@ pub fn layout_state(states: &[StateNode], transitions: &[StateTransition], initi
     }
 
     // Column gaps.
-    let mut gap_w = vec![MIN_COL_GAP; layer_count.saturating_sub(1)];
+    let mut gap_w = vec![MIN_COL_GAP; columns.len().saturating_sub(1)];
     let mut widen = |gap: i64, w: f64| {
         if gap >= 0 && (gap as usize) < gap_w.len() {
             gap_w[gap as usize] = gap_w[gap as usize].max(w);

@@ -346,7 +346,7 @@ impl SceneView for TestsView {
         let stagger = 5f64.min((build_frames("tests") - START - 24.0) / (n as f64 - 1.0).max(1.0));
         let at = |i: usize| START + 6.0 + i as f64 * stagger;
         let header_in = interpolate(frame, &[START, START + 10.0], &[0.0, 1.0], CLAMP) as f32;
-        let top = (self.box_h - l.height * l.scale).max(0.0) * 0.3;
+        let top = (self.box_h - l.height * l.scale).max(0.0) * if crate::look::board() { 0.5 } else { 0.3 };
 
         let s = StateFrame::at(&self.states, f.segments, frame);
         let draw_callout = |dl: &mut DisplayList, right: f32, top: f32| {
@@ -379,6 +379,12 @@ impl SceneView for TestsView {
                     for (i, row) in l.rows.iter().enumerate() {
                         let land = spring(frame - at(i), FPS, Spring::damping(18.0).with_stiffness(140.0));
                         self.draw_row(dl, row, i, land, &spot);
+                    }
+                    if let Some((text, y)) = &l.none_tested {
+                        dl.group(|dl| {
+                            dl.fade(interpolate(frame, &[at(n), at(n) + 10.0], &[0.0, 1.0], CLAMP) as f32);
+                            draw_fit(dl, text, l.pad_x as f32, *y as f32 + l.pad_x as f32, TextOpts::new(DEL).normal());
+                        });
                     }
                     // The footer: the subject at the left, the counts at the right.
                     let foot = interpolate(frame, &[at(n), at(n) + 10.0], &[0.0, 1.0], CLAMP) as f32;

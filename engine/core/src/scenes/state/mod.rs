@@ -114,9 +114,14 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     if scene.states.is_empty() {
         return Err("a state scene without states".into());
     }
-    let layout = layout_state(&scene.states, &scene.transitions, scene.initial.as_deref());
-    let timeline = build_timeline(&scene, &layout);
     let box_ = content_box(scene.title.is_some());
+    let laid = |wrap| layout_state(&scene.states, &scene.transitions, scene.initial.as_deref(), wrap);
+    let mut layout = laid(false);
+    // By hand a long thin strip leaves its labels too small to read, so it folds into two rows.
+    if crate::look::board() && state_scale(&layout, box_) < 0.8 {
+        layout = laid(true);
+    }
+    let timeline = build_timeline(&scene, &layout);
     let scale = state_scale(&layout, box_);
     let mut legend: Vec<&'static str> = Vec::new();
     for c in ["added", "removed", "modified"] {

@@ -135,7 +135,7 @@ fn parts_boxes(l: &parts::PartsLayout) -> LayoutBoxes {
         }
         for f in &card.files {
             let key = format!("f:{}", f.path);
-            let fb = Bx::new(card.x + parts::CARD_PAD, card.y + f.y, card.w - 2.0 * parts::CARD_PAD, parts::FILE_ROW_H);
+            let fb = Bx::new(card.x + parts::CARD_PAD + f.x, card.y + f.y, f.w, f.h);
             match out.boxes.iter_mut().find(|(k, _)| *k == key) {
                 Some(slot) => slot.1 = fb,
                 None => out.add(key, fb),
