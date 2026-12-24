@@ -159,8 +159,15 @@ snapshots:
  * The plan job's gate, run in a throwaway repository whose tag v1.0.0 holds foo 1.0.0 and eslint 9.0.0, with a `gh` that
  * says whether CI passed and an `npm` that says whether the next version is already on npm.
  */
+const cargoLock = (serde) => `[[package]]
+name = "serde"
+version = "${serde}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+`;
+
 function gate({
   foo = '1.0.0',
+  serde = '1.0.0',
   eslint = '9.0.0',
   subject = 'Update dependency',
   version = '1.0.0',
@@ -185,6 +192,7 @@ function gate({
       'scripts/dependency-release.mjs',
       'scripts/lib/dependency-release.mjs',
       'scripts/lib/pnpm-lock.mjs',
+      'scripts/lib/cargo-lock.mjs',
     ]) {
       fs.copyFileSync(new URL(`../${file}`, import.meta.url), path.join(repo, file));
     }
@@ -199,12 +207,15 @@ function gate({
     git('config', 'user.name', 'a');
     fs.writeFileSync(path.join(repo, 'package.json'), manifest('1.0.0'));
     fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), lockFile('1.0.0', '9.0.0'));
+    fs.mkdirSync(path.join(repo, 'engine'));
+    fs.writeFileSync(path.join(repo, 'engine', 'Cargo.lock'), cargoLock('1.0.0'));
     git('add', '.');
     git('commit', '-q', '-m', 'Release 1.0.0');
     git('tag', 'v1.0.0');
     if (!tagHead) {
       fs.writeFileSync(path.join(repo, 'package.json'), manifest(version));
       fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), lockFile(foo, eslint));
+      fs.writeFileSync(path.join(repo, 'engine', 'Cargo.lock'), cargoLock(serde));
       git('commit', '-q', '--allow-empty', '-am', subject);
     }
     const bin = path.join(dir, 'bin');
@@ -228,6 +239,10 @@ function gate({
 test('a shipped package that moved since the tag makes a release from the head commit', () => {
   const { output, head } = gate({ foo: '1.0.1' });
   assert.ok(output.includes('release=true') && output.includes('version=1.0.1') && output.includes(`base=${head}`));
+});
+
+test('a crate that moved since the tag makes a release, since the engine is built from it', () => {
+  assert.ok(gate({ serde: '1.0.1' }).output.includes('release=true'));
 });
 
 test('no release when nothing that ships changed, however much else did', () => {

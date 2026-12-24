@@ -290,7 +290,8 @@ jobs:
           green=$(gh run list --workflow ci.yml --commit "$sha" --event push --status success --json databaseId --jq length)
           [ "$green" -gt 0 ] || skip "CI has not passed on $sha, so nothing is released from it."
           git show "$tag:pnpm-lock.yaml" > "$RUNNER_TEMP/old-lock.yaml"
-          node scripts/dependency-release.mjs "$RUNNER_TEMP/old-lock.yaml" pnpm-lock.yaml > "$RUNNER_TEMP/plan.json"
+          git show "$tag:engine/Cargo.lock" > "$RUNNER_TEMP/old-Cargo.lock"
+          node scripts/dependency-release.mjs "$RUNNER_TEMP/old-lock.yaml" pnpm-lock.yaml "$RUNNER_TEMP/old-Cargo.lock" engine/Cargo.lock > "$RUNNER_TEMP/plan.json"
           cat "$RUNNER_TEMP/plan.json"
           [ "$(node -p "require('$RUNNER_TEMP/plan.json').release")" = true ] || skip "No package that ships changed since $tag."
           next=$(node -p "require('$RUNNER_TEMP/plan.json').version")
@@ -303,7 +304,7 @@ jobs:
       - name: Bump the patch version and note the packages in the changelog
         if: steps.gate.outputs.release == 'true'
         run: |
-          node scripts/dependency-release.mjs "$RUNNER_TEMP/old-lock.yaml" pnpm-lock.yaml --apply > /dev/null
+          node scripts/dependency-release.mjs "$RUNNER_TEMP/old-lock.yaml" pnpm-lock.yaml "$RUNNER_TEMP/old-Cargo.lock" engine/Cargo.lock --apply > /dev/null
           git diff --stat
       - name: Keep what the push job needs
         if: steps.gate.outputs.release == 'true'

@@ -1,3 +1,4 @@
+import { cargoVersions } from './cargo-lock.mjs';
 import { BUNDLED_DEV_DEPENDENCIES, changedPackages, parseLock, shippedVersions } from './pnpm-lock.mjs';
 
 /** The packages users get: the runtime dependencies and the dev dependencies that dist/ bundles. */
@@ -9,6 +10,11 @@ export function shippedRoots(manifest) {
 export function shippedChanges(oldLock, newLock, manifest) {
   const roots = shippedRoots(manifest);
   return changedPackages(shippedVersions(parseLock(oldLock), roots), shippedVersions(parseLock(newLock), roots));
+}
+
+/** The crates that moved between two Cargo.lock files, marked so the changelog can say they are crates. */
+export function crateChanges(oldLock, newLock) {
+  return changedPackages(cargoVersions(oldLock), cargoVersions(newLock)).map((change) => ({ ...change, crate: true }));
 }
 
 export function bumpPatch(version) {
@@ -24,10 +30,11 @@ export function setVersion(packageJson, version) {
   return next;
 }
 
-function describe({ name, from, to }) {
-  if (!from.length) return `\`${name}\` added at ${to.join(', ')}`;
-  if (!to.length) return `\`${name}\` removed (was ${from.join(', ')})`;
-  return `\`${name}\` ${from.join(', ')} to ${to.join(', ')}`;
+function describe({ name, from, to, crate }) {
+  const what = `${crate ? 'crate ' : ''}\`${name}\``;
+  if (!from.length) return `${what} added at ${to.join(', ')}`;
+  if (!to.length) return `${what} removed (was ${from.join(', ')})`;
+  return `${what} ${from.join(', ')} to ${to.join(', ')}`;
 }
 
 export function changelogEntry(version, changes, limit = 30) {
