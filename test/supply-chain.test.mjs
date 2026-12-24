@@ -102,3 +102,40 @@ test('driftwall comes from a release checked by sha256, never from its own posti
     assert.match(read(`.claude/hooks/${hook}`), /node scripts\/driftwall-binary\.mjs/);
   }
 });
+
+const publish = read('.github/workflows/publish.yml');
+/** Each publish.yml job's text, by name. */
+const jobs = Object.fromEntries(
+  publish
+    .slice(publish.indexOf('\njobs:\n'))
+    .split(/\n(?= {2}[\w-]+:\n)/)
+    .slice(1)
+    .map((text) => [text.match(/^ {2}([\w-]+):/)[1], text]),
+);
+
+test('the job that holds the id-token runs none of the repository or its dependencies', () => {
+  const job = jobs.publish;
+  assert.doesNotMatch(job, /actions\/checkout@|uses: \.\/|\b(pnpm|cargo|node scripts)\b|npm (install|ci|run|pack)\b/);
+  assert.match(job, /npm publish "\$RUNNER_TEMP\/package\/mr-cast\.tgz" --access public --ignore-scripts/);
+  assert.ok(job.includes(`node-version: '${read('.nvmrc').trim()}'`));
+  for (const [name, text] of Object.entries(jobs)) {
+    if (name !== 'publish') assert.doesNotMatch(text, /^ +id-token:/m, name);
+  }
+});
+
+test('the jobs in the prod environment run only from main, under every trigger', () => {
+  // The environment also accepts only main (a repository setting, SECURITY.md). workflow_run and schedule run the
+  // default branch's ref; workflow_dispatch can name any branch, so each condition checks it.
+  const inProd = Object.keys(jobs).filter((name) => /environment: prod/.test(jobs[name]));
+  assert.deepEqual(inProd, ['publish', 'dependency-push']);
+  assert.match(
+    jobs.publish,
+    /\(\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main' && !inputs\.dependencies\) \|\| \(github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.event == 'push'\)\)"\n/,
+  );
+  assert.match(
+    jobs['dependency-push'],
+    /needs: dependency-plan\n {4}if: needs\.dependency-plan\.outputs\.release == 'true'\n/,
+  );
+  assert.match(jobs['dependency-plan'], /if: >-\n {6}github\.ref == 'refs\/heads\/main' && \(/);
+  assert.match(publish, /workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]\n {4}branches: \[main\]/);
+});
