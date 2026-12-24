@@ -25,6 +25,8 @@ engine/
       steps.rs           src/utils/spotlight.ts: Spotlight/Emphasis, spotlight_starts, current_step, step_move, step_spring
       theme.rs           colours, SAFE, content_box, tones, code_columns
       color.rs           CSS colour parsing (hex, rgb(a), hsl)
+      look.rs            the board look (ADR 48, 57): its colours, its hand-written text and its boxes drawn by hand
+      rough.rs           the board's one pen: any outline as a hand would draw it, holding still between frames
       text.rs            fonts, swash shaping (Chrome's wght/opsz/kerning/ligatures), line metrics, baselines
       display.rs         the display list and its builder; svg_path; fingerprint (frame equality)
       raster.rs          tiny-skia for paths, hand-rolled box fills, cached glyph/shadow/glow masks, clips, layers

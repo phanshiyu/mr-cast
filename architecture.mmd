@@ -82,7 +82,7 @@ flowchart LR
       core-steps["core-steps: what a step's focus names, how steps change a scene, pen marks, ink and the camera"]
     end
     subgraph core-drawing["Drawing"]
-      core-draw["core-draw: display list, icons, diagram paths, board look, fonts, text fitting, colours, easing, the palette, and step light and motion"]
+      core-draw["core-draw: display list, icons, diagram paths, board look and its pen, fonts, text fitting, colours, easing, the palette, and step light and motion"]
     end
     subgraph core-model["Script model"]
       core-script["core-script: the props model, timing, markup, speech, focus and chapters"]
@@ -158,7 +158,7 @@ flowchart LR
   %% map core-api: engine/core/src/lib.rs, engine/core/src/raster.rs
   %% map core-scenes: engine/core/src/scenes/, engine/core/src/chrome/, engine/core/src/review.rs
   %% map core-steps: engine/core/src/targets/, engine/core/src/arrays.rs, engine/core/src/states.rs, engine/core/src/marks/, engine/core/src/camera.rs
-  %% map core-draw: engine/core/src/display.rs, engine/core/src/icons.rs, engine/core/src/diagram.rs, engine/core/src/look.rs, engine/core/src/text.rs, engine/core/src/textfit.rs, engine/core/src/color.rs, engine/core/src/anim.rs, engine/core/src/theme.rs, engine/core/src/steps.rs
+  %% map core-draw: engine/core/src/display.rs, engine/core/src/icons.rs, engine/core/src/diagram.rs, engine/core/src/look.rs, engine/core/src/text.rs, engine/core/src/textfit.rs, engine/core/src/color.rs, engine/core/src/anim.rs, engine/core/src/theme.rs, engine/core/src/steps.rs, engine/core/src/rough.rs
   %% map core-script: engine/core/src/model.rs, engine/core/src/markup.rs, engine/core/src/speech.rs, engine/core/src/timing.rs, engine/core/src/focus.rs, engine/core/src/chapters.rs
 
   cli --> cli-validate
