@@ -69,11 +69,24 @@ After Claude explains something, ask it to "animate that" to get a video of the 
 - Videos of a branch's diff, or of an explanation with no diff behind it.
 - A quick diagram video, a full walkthrough, or an MP4 with chapter markers and subtitles.
 - A pre-read for a reviewer: diagrams only, with no code on screen, ending on the order in which to read the code.
-- A video of a branch that answers the six questions a reviewer has: why, one case before and after, the idea, the parts, the proof and what to check first. `mr-cast extract` prints what the author said and which tests cover which files, and a guide panel in the player jumps to each answer.
+- A video of a branch that answers the six questions a reviewer has: why, one case before and after, the idea, the parts, the proof and what to check first. `mr-cast extract` prints what the author said and which changed files each test names or imports, and a guide panel in the player jumps to each answer.
 - A review mode that flags bugs and risks on the lines that hold them and writes them to `review.md`.
-- 20 scene types, among them graphs, sequence diagrams, state machines, code with line-by-line steps, arrays, memory, timelines and terminals.
+- 24 scene types, among them graphs, sequence diagrams, state machines, code with line-by-line steps, arrays, memory, timelines and terminals.
 - `mr-cast validate` checks that the storyboard renders, that every text fits, and that what lights up matches the words.
-- An offline voice, [tiny-voca](https://huggingface.co/n4ze3m/tiny-voca), spoken by mr-cast's own renderer, and a fast local render: mr-cast draws every frame itself, in the terminal and in the browser player. `mr-cast voices` lists the voices.
+- Offline voices ([see below](#voices)), and a fast local render: mr-cast draws every frame itself, with no browser needed for the MP4.
+
+## Voices
+
+The default is [tiny-voca](https://huggingface.co/n4ze3m/tiny-voca), a small model with a male and a female voice. It voices quickly and downloads about 27 MB the first time.
+
+For a more natural voice, ask Claude for Chatterbox. That is `chatterbox:demo`, the voice of Resemble AI's [Chatterbox Turbo demo](https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo), and it costs you something:
+
+- Voicing takes about as long as the video plays, and holds about 1 GB of memory meanwhile.
+- The first use downloads about 500 MB, plus tiny-voca.
+- Captions and pen marks follow its words less exactly, because their timing is estimated.
+- There is one voice, in English, and `--pace` changes only its pauses.
+
+`mr-cast voices` lists them all. `mr-cast voices --sample chatterbox:demo` voices one sentence into a WAV file so you can hear it first, after the same download. [Why it works this way](docs/adr/0055-chatterbox-turbo-voice-option.md).
 
 ## Documentation
 
