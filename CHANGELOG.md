@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.36.0
+
+**Videos look drawn by one hand.** Boxes, circles, arrows and card borders are all drawn with the same pen, and a finished shape holds still.
+- Charts, pies and grids are shaded with pen strokes. The glow, gradients and navy panels are gone (ADR 57, 58).
+- Titles are in chalk, captions are brighter, and small labels and dimmed parts are easier to read.
+- Notes find a free spot beside the drawing. `validate` warns when one still covers something, or when a label is too small.
+- Short content is laid out larger, long state chains fold into two rows, and a change shown by part lists its files in readable text.
+- The plain look (`"look": "plain"`) is unchanged, and rendering takes about as long as before.
+
 ## 0.35.1
 
 **Security updates.** Update if you use mr-cast.
