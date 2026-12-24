@@ -65,3 +65,4 @@ rewrite an accepted ADR: write a new one and mark the old one "Superseded by NNN
 | [0055](0055-chatterbox-turbo-voice-option.md) | Chatterbox Turbo as a second voice, run by onnxruntime that is downloaded with it | Accepted |
 | [0056](0056-supply-chain-rules.md) | Wait a week for a release, ship users the tree CI tested, and publish from a job that runs nothing else | Accepted |
 | [0057](0057-one-hand-one-pen.md) | On the board, one hand draws every outline and card border, notes keep clear, and `validate` reports what cannot be read | Accepted |
+| [0058](0058-card-scenes-drawn-by-the-same-hand.md) | On the board, card scenes' lines are drawn by the pen, their data is shaded, and each card is laid out to read small | Accepted |

@@ -557,10 +557,13 @@ impl SceneView for FlowView {
                 dl.group(|dl| {
                     dl.translate(1.0, top + 1.0);
                     let (iw, ih) = (w - 2.0, card_h - 2.0);
-                    dl.group(|dl| {
-                        dl.fade(0.7);
-                        dl.fill_rect(0.0, 0.0, iw * progress as f32, 4.0, ACCENT);
-                    });
+                    // Drawn by hand along the card's edge it would read as a second, slipped border.
+                    if !crate::look::board() {
+                        dl.group(|dl| {
+                            dl.fade(0.7);
+                            dl.fill_rect(0.0, 0.0, iw * progress as f32, 4.0, ACCENT);
+                        });
+                    }
                     match cur {
                         None => self.payload(dl, &self.intro, iw, ih),
                         Some(k) => {

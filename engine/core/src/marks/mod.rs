@@ -798,7 +798,7 @@ fn draw_pen(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], color: C
         if p > 0.0
             && let Some(path) = pressed(s, p, PEN)
         {
-            dl.path(path, Some(color.into()), None);
+            dl.penned(|dl| dl.path(path, Some(color.into()), None));
         }
     }
 }
@@ -873,7 +873,7 @@ fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], widt
         if p < 1.0 {
             st.dash = Some(((len * p).max(0.01) as f32, (len * 2.0) as f32));
         }
-        dl.path(path, None, Some(st));
+        dl.penned(|dl| dl.path(path, None, Some(st)));
     }
 }
 

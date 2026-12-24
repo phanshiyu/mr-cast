@@ -184,12 +184,15 @@ pub struct Cmd {
     pub item: Item,
     pub transform: Transform,
     pub opacity: f32,
+    /// Already drawn by hand, so the board's pen leaves it as it is.
+    pub penned: bool,
 }
 
 #[derive(Clone, Copy)]
 struct State {
     transform: Transform,
     opacity: f32,
+    penned: bool,
 }
 
 /// A frame's drawing, in painter's order.
@@ -203,7 +206,7 @@ impl Default for DisplayList {
     fn default() -> Self {
         DisplayList {
             cmds: Vec::new(),
-            state: State { transform: Transform::identity(), opacity: 1.0 },
+            state: State { transform: Transform::identity(), opacity: 1.0, penned: false },
             stack: Vec::new(),
         }
     }
@@ -233,6 +236,13 @@ impl DisplayList {
     pub fn scale_about(&mut self, s: f32, x: f32, y: f32) {
         self.state.transform = self.state.transform.pre_translate(x, y).pre_scale(s, s).pre_translate(-x, -y);
     }
+    /// Runs `f`, whose paths are already drawn by hand.
+    pub fn penned(&mut self, f: impl FnOnce(&mut DisplayList)) {
+        self.group(|dl| {
+            dl.state.penned = true;
+            f(dl);
+        });
+    }
     /// Multiplies the opacity of what follows: CSS opacity, item by item.
     pub fn fade(&mut self, k: f32) {
         self.state.opacity *= k.clamp(0.0, 1.0);
@@ -250,7 +260,8 @@ impl DisplayList {
         {
             return;
         }
-        self.cmds.push(Cmd { item, transform: self.state.transform, opacity: self.state.opacity });
+        let State { transform, opacity, penned } = self.state;
+        self.cmds.push(Cmd { item, transform, opacity, penned });
     }
 
     /// A CSS box at (x, y), `w` by `h`.

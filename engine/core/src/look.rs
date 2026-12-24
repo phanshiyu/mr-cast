@@ -7,6 +7,7 @@ use crate::color::Color;
 use crate::display::{BoxStyle, Cmd, DisplayList, Item, Paint, Rect, Shadow, Stroke, Transform};
 use crate::rough::{self, Hand};
 use crate::text::{Face, ShapedRun, Style, shape};
+use kurbo::{Affine, BezPath, PathEl, Point, Shape};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -119,12 +120,16 @@ pub fn swap_list(dl: &mut DisplayList) {
                 by_hand_box(&mut dl.cmds, *rect, style, (cmd.transform, cmd.opacity));
                 continue;
             }
-            Item::Path { fill, stroke, .. } => {
+            Item::Path { path, fill, stroke } => {
                 if let Some(f) = fill {
                     swap_paint(f);
                 }
                 if let Some(s) = stroke {
                     s.color = swap(s.color);
+                }
+                if !cmd.penned {
+                    by_hand_path(&mut dl.cmds, path, (fill.take(), stroke.take()), (cmd.transform, cmd.opacity));
+                    continue;
                 }
             }
             Item::Text { run, color, glow, .. } => {
@@ -148,6 +153,8 @@ const ROUGH_MIN: f32 = 8.0;
 const TWICE_MIN: f32 = 44.0;
 /// How much heavier what a step lights is drawn.
 const LIT: f32 = 0.9;
+/// How solid a coloured shadow is before it counts as a light: fainter ones only dress a shape.
+const LIT_ALPHA: f32 = 0.35;
 
 /// Whether a fill is the plain look's card or panel, which the board leaves open.
 fn surface(paint: &Paint) -> bool {
@@ -172,7 +179,9 @@ fn by_hand_box(out: &mut Vec<Cmd>, rect: Rect, style: &BoxStyle, (transform, opa
     let lit: Option<Shadow> = style
         .shadows
         .iter()
+        // A ring with no blur is an edge however faint.
         .filter(|s| (s.color.r + s.color.g + s.color.b) > 0.3 && s.color.a > 0.0)
+        .filter(|s| s.color.a >= LIT_ALPHA || (s.blur <= 0.0 && s.spread > 0.0))
         .max_by(|a, b| a.color.a.total_cmp(&b.color.a))
         .copied();
     // A box that floats over others, such as an output window, has a wide shadow and stays opaque.
@@ -203,8 +212,30 @@ fn by_hand_box(out: &mut Vec<Cmd>, rect: Rect, style: &BoxStyle, (transform, opa
         fill = floats.then_some(Paint::Solid(BOARD_BG));
     }
     let push = |out: &mut Vec<Cmd>, item: Item| {
-        out.push(Cmd { item, transform, opacity });
+        out.push(Cmd { item, transform, opacity, penned: true });
     };
+    // A rule, a rail or a filling bar: a box this thin is a line.
+    let long = rect.width().max(rect.height());
+    if border.is_none()
+        && side <= THIN
+        && long >= ROUGH_MIN_LINE
+        && let Some(color) = fill.as_ref().map(first_colour)
+    {
+        let (l, t, r, b) =
+            (f64::from(rect.left()), f64::from(rect.top()), f64::from(rect.right()), f64::from(rect.bottom()));
+        let ends = if rect.width() >= rect.height() {
+            [(l, f64::midpoint(t, b)), (r, f64::midpoint(t, b))]
+        } else {
+            [(f64::midpoint(l, r), t), (f64::midpoint(l, r), b)]
+        };
+        let color = if surface(&Paint::Solid(color)) { CHALK_FAINT } else { color };
+        let line = Hand::new("line", scale_of(transform)).line(&rough::polyline(&ends, false));
+        if let Some(path) = rough::to_skia(&line) {
+            let pen = Stroke::solid(color, side.max(2.0)).rounded();
+            push(out, Item::Path { path: Arc::new(path), fill: None, stroke: Some(pen) });
+        }
+        return;
+    }
     let drawn = border.as_ref().filter(|_| side >= ROUGH_MIN);
     if let Some(f) = fill {
         let plain = BoxStyle { radius: style.radius, fill: Some(f), border: None, shadows: Vec::new() };
@@ -231,6 +262,102 @@ fn by_hand_box(out: &mut Vec<Cmd>, rect: Rect, style: &BoxStyle, (transform, opa
         if let Some(path) = rough::to_skia(&pass) {
             push(out, Item::Path { path: Arc::new(path), fill: None, stroke: Some(pen.clone()) });
         }
+    }
+}
+
+/// The widest box drawn as a line, and the shortest.
+const THIN: f32 = 4.0;
+const ROUGH_MIN_LINE: f32 = 30.0;
+/// The largest shape that moves with the lines as one piece: an arrow head or a dot.
+const DOT: f64 = 30.0;
+
+fn scale_of(t: Transform) -> f64 {
+    f64::from(t.sx.hypot(t.ky))
+}
+
+fn first_colour(paint: &Paint) -> Color {
+    match paint {
+        Paint::Solid(c) => *c,
+        Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => stops.first().map_or(CHALK_FAINT, |s| s.1),
+    }
+}
+
+/// The tip and the two other corners of a small filled triangle, an arrow head; the tip is where its equal sides meet.
+fn head(shape: &BezPath) -> Option<[Point; 3]> {
+    let mut corners: Vec<Point> = Vec::new();
+    for el in shape.elements() {
+        match *el {
+            PathEl::MoveTo(p) if corners.is_empty() => corners.push(p),
+            PathEl::LineTo(p) => corners.push(p),
+            PathEl::ClosePath => {}
+            _ => return None,
+        }
+    }
+    corners.dedup_by(|a, b| a.distance(*b) < 1e-3);
+    let [a, b, c] = corners[..] else { return None };
+    let skew = |tip: Point, x: Point, y: Point| (tip.distance(x) - tip.distance(y)).abs();
+    [[a, b, c], [b, c, a], [c, a, b]]
+        .into_iter()
+        .min_by(|p, q| skew(p[0], p[1], p[2]).total_cmp(&skew(q[0], q[1], q[2])))
+}
+
+/// A path as the board draws it: a line by hand; a filled arrow head as two strokes of the pen; a dot where the line
+/// under it went; an outlined shape's edge gone round by hand. A glow is a heavier line, and a faint one nothing.
+fn by_hand_path(
+    out: &mut Vec<Cmd>,
+    path: &Arc<tiny_skia::Path>,
+    (fill, stroke): (Option<Paint>, Option<Stroke>),
+    (transform, opacity): (Transform, f32),
+) {
+    let stroke = match stroke {
+        Some(s) if s.width >= 8.0 && s.color.a < 0.65 => {
+            (s.color.a >= 0.12).then(|| Stroke { width: 5.0, color: s.color.alpha((s.color.a * 2.0).min(1.0)), ..s })
+        }
+        s => s,
+    };
+    if fill.is_none() && stroke.is_none() {
+        return;
+    }
+    let mut push = |path: Option<tiny_skia::Path>, fill: Option<Paint>, stroke: Option<Stroke>| {
+        if let Some(path) = path {
+            let item = Item::Path { path: Arc::new(path), fill, stroke };
+            out.push(Cmd { item, transform, opacity, penned: true });
+        }
+    };
+    let shape = rough::from_skia(path);
+    let scale = scale_of(transform);
+    let bounds = shape.bounding_box();
+    let size = bounds.width().max(bounds.height()) * scale;
+    let closed = shape.elements().last() == Some(&PathEl::ClosePath);
+    let pen = Hand::new("line", scale);
+    if closed && size <= DOT {
+        let centre = bounds.center();
+        let moved = Affine::translate(pen.at(centre) - centre);
+        match head(&shape).filter(|_| fill.is_some()) {
+            Some([tip, a, b]) => {
+                let moved = Affine::translate(pen.at(tip) - tip);
+                let v = rough::polyline(&[a, tip, b].map(|p| (p.x, p.y)), false);
+                let width = (size * 0.2).clamp(2.0, 3.5) / scale.max(1e-6);
+                let color = fill.as_ref().map_or(CHALK, first_colour);
+                push(rough::to_skia(&(moved * v)), None, Some(Stroke::solid(color, width as f32).rounded()));
+            }
+            None => push(rough::to_skia(&(moved * shape)), fill, stroke),
+        }
+    } else if let Some(mut s) = stroke {
+        s.round = true;
+        if closed {
+            // Its filling stays where it was put; its edge is the pen's.
+            if fill.is_some() {
+                push(Some((**path).clone()), fill, None);
+            }
+            for pass in Hand::new("box", scale).draw(&shape, f64::from(s.width), s.dash.is_none()) {
+                push(rough::to_skia(&pass), None, Some(s.clone()));
+            }
+        } else {
+            push(rough::to_skia(&pen.line(&shape)), fill, Some(s));
+        }
+    } else {
+        push(Some((**path).clone()), fill, None);
     }
 }
 

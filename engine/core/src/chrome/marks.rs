@@ -3,9 +3,10 @@
 
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, Shadow, Stroke};
-use crate::rough::Hand;
+use crate::rough::{self, Hand};
 use crate::text::{Face, Style, baseline_in, line_metrics, width};
 use crate::theme::{ACCENT, ACCENT_SOFT, ADD, ADD_BG, DEL, DEL_BG, tone};
+use kurbo::BezPath;
 use serde::{Deserialize, Deserializer};
 
 /// A string field a storyboard may write as a number.
@@ -203,7 +204,36 @@ pub fn draw_word(dl: &mut DisplayList, word: &str, size: f32, x: f32, mid: f32, 
 pub fn underline(dl: &mut DisplayList, from: f32, to: f32, y: f32, color: Color) {
     let line = crate::rough::polyline(&[(from.into(), y.into()), (to.into(), y.into())], false);
     if let Some(path) = Hand::new("underline", 1.0).draw(&line, 2.5, false).first().and_then(crate::rough::to_skia) {
-        dl.path(path, None, Some(Stroke::solid(color, 2.5).rounded()));
+        dl.penned(|dl| dl.path(path, None, Some(Stroke::solid(color, 2.5).rounded())));
+    }
+}
+
+/// How far apart the strokes of shading are, and how heavy.
+const HATCH_GAP: f64 = 13.0;
+const HATCH_PX: f32 = 3.0;
+
+/// A shape of data as the board fills it: shaded with strokes of the pen that lean one way for an even `side` and the
+/// other for an odd, leaving `keep` clear for words, and gone round with the same pen.
+pub fn shade(dl: &mut DisplayList, shape: &tiny_skia::Path, color: Color, side: usize, keep: &[kurbo::Rect]) {
+    let shape = rough::from_skia(shape);
+    hatch(dl, &shape, HATCH_GAP, side, color.fade(0.8), keep);
+    for pass in Hand::new("shade", 1.0).draw(&shape, 2.5, true) {
+        if let Some(path) = rough::to_skia(&pass) {
+            dl.penned(|dl| dl.path(path, None, Some(Stroke::solid(color, 2.5).rounded())));
+        }
+    }
+}
+
+/// The strokes of `shade` alone, `gap` apart, for what a line already bounds.
+pub fn hatch(dl: &mut DisplayList, shape: &BezPath, gap: f64, side: usize, color: Color, keep: &[kurbo::Rect]) {
+    let lean = if side.is_multiple_of(2) { -0.66 } else { 0.66 };
+    let pen = Hand::new("hatch", 1.0);
+    let mut strokes = BezPath::new();
+    for stroke in rough::hatch(shape, gap, lean, keep) {
+        strokes.extend(pen.line(&stroke));
+    }
+    if let Some(path) = rough::to_skia(&strokes) {
+        dl.penned(|dl| dl.path(path, None, Some(Stroke::solid(color, HATCH_PX).rounded())));
     }
 }
 
