@@ -263,8 +263,9 @@ jobs:
   # that fixes it. The full audit of main is .github/workflows/audit.yml (docs/adr/0040-advisories-do-not-block-their-fix.md).
   audit:
     name: Dependency audit
+    needs: changes
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,6 +283,25 @@ jobs:
           (cd base && pnpm audit --json > "$RUNNER_TEMP/audit-base.json" || true)
           pnpm audit --json > "$RUNNER_TEMP/audit-head.json" || true
           node scripts/audit-new.mjs "$RUNNER_TEMP/audit-head.json" "$RUNNER_TEMP/audit-base.json"
+      # Each package's integrity in the lock file must carry the registry's signature.
+      - run: pnpm audit signatures
+      # The crates the engine is built from (docs/adr/0056-supply-chain-rules.md). Skipped with the Rust jobs when a pull
+      # request touches nothing Rust depends on.
+      - uses: ./.github/actions/rust
+        if: needs.changes.outputs.rust == 'true'
+      - uses: ./.github/actions/cargo-deny
+        if: needs.changes.outputs.rust == 'true'
+      - name: Check every crate comes from crates.io
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo-deny --manifest-path engine/Cargo.toml --locked --config engine/deny.toml check sources
+      # As for npm, only an advisory or a yanked crate that the base does not have fails (ADR 40).
+      - name: Audit the crates of the base and this change
+        if: needs.changes.outputs.rust == 'true'
+        run: |
+          audit() { cargo-deny --manifest-path "$1/engine/Cargo.toml" --locked --config engine/deny.toml --format json check advisories 2> "$2" || true; }
+          audit base "$RUNNER_TEMP/deny-base.json"
+          audit . "$RUNNER_TEMP/deny-head.json"
+          node scripts/audit-new.mjs "$RUNNER_TEMP/deny-head.json" "$RUNNER_TEMP/deny-base.json"
 
   render:
     name: Render, voice and player smoke (Node ${{ matrix.node }})

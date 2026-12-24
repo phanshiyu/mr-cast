@@ -139,3 +139,50 @@ test('the jobs in the prod environment run only from main, under every trigger',
   assert.match(jobs['dependency-plan'], /if: >-\n {6}github\.ref == 'refs\/heads\/main' && \(/);
   assert.match(publish, /workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]\n {4}branches: \[main\]/);
 });
+
+test('the engine takes only crates.io crates, a yanked one fails, and every ignored advisory says why', () => {
+  const deny = read('engine/deny.toml');
+  assert.match(deny, /^yanked = "deny"$/m);
+  assert.match(deny, /^unmaintained = "all"$/m);
+  assert.match(deny, /^unknown-registry = "deny"$/m);
+  assert.match(deny, /^unknown-git = "deny"$/m);
+  assert.doesNotMatch(deny, /allow-git|allow-registry/);
+  for (const [entry] of deny.matchAll(/^ {2}\{ id = .*$/gm)) assert.match(entry, /reason = ".{20,}"/);
+});
+
+test('CI and the daily audit check the crates and the registry signatures, with cargo-deny checked by sha256', () => {
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/audit.yml']) {
+    const text = read(file);
+    assert.match(text, /pnpm audit signatures/, file);
+    assert.match(text, /config engine\/deny\.toml --format json check advisories/, file);
+  }
+  assert.match(read('.github/workflows/ci.yml'), /config engine\/deny\.toml check sources/);
+  const action = read('.github/actions/cargo-deny/action.yml');
+  assert.match(action, /SHA256: [0-9a-f]{64}$/m);
+  assert.ok(action.indexOf('sha256sum -c') < action.indexOf('tar -xzf'));
+});
+
+test('deny.toml holds only what these rules name, so no other form of exception slips in', () => {
+  const lines = read('engine/deny.toml')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  const ignored = /^\{ id = "RUSTSEC-\d{4}-\d{4}", reason = "[^"\\]{20,}" \},$/;
+  assert.deepEqual(
+    lines.filter((line) => !ignored.test(line)),
+    [
+      '[advisories]',
+      'yanked = "deny"',
+      'unmaintained = "all"',
+      'ignore = [',
+      ']',
+      '[sources]',
+      'unknown-registry = "deny"',
+      'unknown-git = "deny"',
+    ],
+  );
+  assert.deepEqual(
+    lines.slice(lines.indexOf('ignore = [') + 1, lines.indexOf(']')),
+    lines.filter((line) => ignored.test(line)),
+  );
+});

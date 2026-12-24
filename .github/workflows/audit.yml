@@ -22,7 +22,7 @@ jobs:
   audit:
     name: Audit the dependencies on main
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       issues: write
@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      - uses: ./.github/actions/rust
+      - uses: ./.github/actions/cargo-deny
       # scripts/shrinkwrap.mjs reads the lock file with a YAML parser.
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Audit the lock file and the tree an npm user gets
@@ -50,8 +52,11 @@ jobs:
           mv npm-shrinkwrap.json "$RUNNER_TEMP/consumer/"
           node -e 'const p = require("./package.json"); console.log(JSON.stringify({ name: p.name, version: p.version, dependencies: p.dependencies }))' > "$RUNNER_TEMP/consumer/package.json"
           (cd "$RUNNER_TEMP/consumer" && { npm audit --json > "$RUNNER_TEMP/npm.json" || true; })
+          # Cargo.lock too: an advisory, or a crate that has been yanked or is unmaintained.
+          cargo-deny --manifest-path engine/Cargo.toml --locked --config engine/deny.toml --format json check advisories 2> "$RUNNER_TEMP/deny.json" || true
           # audit-new.mjs exits 1 for advisories and 2 when an audit did not run; the larger code wins.
-          pnpm_status=0; npm_status=0
+          pnpm_status=0; npm_status=0; cargo_status=0
+          node scripts/audit-new.mjs "$RUNNER_TEMP/deny.json" --plain > "$RUNNER_TEMP/cargo.md" || cargo_status=$?
           node scripts/audit-new.mjs "$RUNNER_TEMP/pnpm.json" --plain > "$RUNNER_TEMP/pnpm.md" || pnpm_status=$?
           node scripts/audit-new.mjs "$RUNNER_TEMP/npm.json" --plain > "$RUNNER_TEMP/npm.md" || npm_status=$?
           {
@@ -60,9 +65,12 @@ jobs:
             cat "$RUNNER_TEMP/pnpm.md"
             printf '\nnpm audit, from the shrinkwrap an npm user installs:\n\n'
             cat "$RUNNER_TEMP/npm.md"
+            printf '\ncargo-deny, from engine/Cargo.lock:\n\n'
+            cat "$RUNNER_TEMP/cargo.md"
           } > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
-          echo "status=$((pnpm_status > npm_status ? pnpm_status : npm_status))" >> "$GITHUB_OUTPUT"
+          status=$((pnpm_status > npm_status ? pnpm_status : npm_status))
+          echo "status=$((status > cargo_status ? status : cargo_status))" >> "$GITHUB_OUTPUT"
       # A status of 2 means an audit did not run, which says nothing about main, so only the failure is reported.
       - name: Open, update or close the issue
         if: steps.audit.outputs.status != '2'
@@ -84,3 +92,6 @@ jobs:
         run: |
           echo "::error title=The audit of main failed::Status $STATUS (1: advisories, listed in the job summary and the open issue titled $ISSUE_TITLE; 2: an audit did not run)."
           exit 1
+      - name: Check the registry signatures of every package in the lock file
+        if: always()
+        run: pnpm audit signatures
