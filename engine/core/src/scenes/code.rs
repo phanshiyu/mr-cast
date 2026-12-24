@@ -10,6 +10,7 @@ use crate::anim::{CLAMP, Spring, clamped, interpolate, spring};
 use crate::camera::Camera;
 use crate::chrome::callout::header_box;
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
+use crate::chrome::marks::draw_word;
 use crate::chrome::shell::Shell;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, PathBuilder, Shadow, Stroke};
@@ -1067,16 +1068,22 @@ impl CodeView {
         let label = status_label(h.status).to_uppercase();
         let st = Style::sans(700.0, 20.0).spacing(1.5);
         let line = line_metrics(Face::Sans, 20.0).normal;
-        let (pw, ph) = (width(&label, st) + 34.0, line + 18.0);
+        let (mut pw, ph) = (width(&label, st) + 34.0, line + 18.0);
         let mid = HEADER_H / 2.0;
-        dl.rect(
-            0.0,
-            mid - ph / 2.0,
-            pw,
-            ph,
-            BoxStyle::fill(color.fade(0x1f as f32 / 255.0)).radius(10.0).border(color.fade(0x55 as f32 / 255.0), 1.0),
-        );
-        dl.text(&label, st, 17.0, center_base(Face::Sans, 20.0, HEADER_H), color);
+        if crate::look::board() {
+            pw = draw_word(dl, &label, 20.0, 0.0, mid, color, color);
+        } else {
+            dl.rect(
+                0.0,
+                mid - ph / 2.0,
+                pw,
+                ph,
+                BoxStyle::fill(color.fade(0x1f as f32 / 255.0))
+                    .radius(10.0)
+                    .border(color.fade(0x55 as f32 / 255.0), 1.0),
+            );
+            dl.text(&label, st, 17.0, center_base(Face::Sans, 20.0, HEADER_H), color);
+        }
         // Path and hunk header, centred as a column.
         let path_h = fit_height(&self.path, LineHeight::Normal);
         let head_h = self.header.as_ref().map_or(0.0, |f| 6.0 + fit_height(f, LineHeight::Normal));

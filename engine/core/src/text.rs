@@ -335,5 +335,5 @@ fn shape_uncached(text: &str, style: Style) -> ShapedRun {
 
 /// Advance of `text` in `style`, in px, as drawn.
 pub fn width(text: &str, style: Style) -> f32 {
-    shape(text, style).width
+    shape(text, crate::look::drawn(style)).width
 }

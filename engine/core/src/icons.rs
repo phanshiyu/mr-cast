@@ -104,14 +104,24 @@ fn paths(name: &str) -> Arc<Vec<Path>> {
         .clone()
 }
 
+/// An icon's path as the board's pen draws it, `scale` screen px to each of its units.
+fn by_hand(path: &Path, name: &str, scale: f64) -> Option<Path> {
+    let drawn = crate::rough::Hand::new(name, scale).draw(&crate::rough::from_skia(path), 2.4, false);
+    crate::rough::to_skia(drawn.first()?)
+}
+
 /// Draws icon `name` with its 24-unit box at (x, y) scaled to `size` px, stroked `stroke_width` units wide, as a
 /// lucide-react `<Icon size strokeWidth color>`.
 pub fn draw(dl: &mut DisplayList, name: &str, x: f32, y: f32, size: f32, color: Color, stroke_width: f32) {
     dl.save();
     dl.translate(x, y);
     dl.scale_about(size / 24.0, 0.0, 0.0);
+    let board = crate::look::board();
+    // On the board the icon is drawn by the same hand, in a line as heavy as the lettering beside it.
+    let stroke_width = if board { stroke_width.max(2.4) } else { stroke_width };
     for p in paths(name).iter() {
-        dl.path(p.clone(), None, Some(Stroke::solid(color, stroke_width).rounded()));
+        let p = if board { by_hand(p, name, f64::from(size) / 24.0).unwrap_or_else(|| p.clone()) } else { p.clone() };
+        dl.path(p, None, Some(Stroke::solid(color, stroke_width).rounded()));
     }
     dl.restore();
 }

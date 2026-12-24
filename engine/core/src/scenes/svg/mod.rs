@@ -183,6 +183,7 @@ fn face_of(font: &str) -> Face {
 /// Text as markup, each run of characters `face` lacks in a `tspan` naming the bundled font that has them, as Chrome
 /// and the engine's own text fall back per character. Left to itself resvg falls back for the whole line.
 fn text_runs(text: &str, face: Face) -> String {
+    let text = &*if face == Face::Hand { crate::markup::raised_powers(text) } else { text.into() };
     crate::text::font_runs(face, text)
         .into_iter()
         .map(|(font, from, to)| {

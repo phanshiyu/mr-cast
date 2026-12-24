@@ -187,6 +187,74 @@ pub fn parse_markup(src: &str) -> Vec<Run> {
     runs
 }
 
+const RAISED: &[(char, char)] = &[
+    ('0', '⁰'),
+    ('1', '¹'),
+    ('2', '²'),
+    ('3', '³'),
+    ('4', '⁴'),
+    ('5', '⁵'),
+    ('6', '⁶'),
+    ('7', '⁷'),
+    ('8', '⁸'),
+    ('9', '⁹'),
+    ('-', '⁻'),
+    ('a', 'ᵃ'),
+    ('b', 'ᵇ'),
+    ('c', 'ᶜ'),
+    ('d', 'ᵈ'),
+    ('e', 'ᵉ'),
+    ('f', 'ᶠ'),
+    ('g', 'ᵍ'),
+    ('h', 'ʰ'),
+    ('i', 'ⁱ'),
+    ('j', 'ʲ'),
+    ('k', 'ᵏ'),
+    ('l', 'ˡ'),
+    ('m', 'ᵐ'),
+    ('n', 'ⁿ'),
+    ('o', 'ᵒ'),
+    ('p', 'ᵖ'),
+    ('r', 'ʳ'),
+    ('s', 'ˢ'),
+    ('t', 'ᵗ'),
+    ('u', 'ᵘ'),
+    ('v', 'ᵛ'),
+    ('w', 'ʷ'),
+    ('x', 'ˣ'),
+    ('y', 'ʸ'),
+    ('z', 'ᶻ'),
+];
+
+/// `text` with a power written `2^30` or `e^z` raised, as a hand writes it: a caret after a figure, a letter or a
+/// bracket, then digits or one letter.
+pub fn raised_powers(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains('^') {
+        return text.into();
+    }
+    let up = |c: char| RAISED.iter().find(|r| r.0 == c).map(|r| r.1);
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let after = &chars[i + 1..];
+        let digits = after.iter().enumerate().take_while(|&(j, c)| c.is_ascii_digit() || (j == 0 && *c == '-')).count();
+        let letter = after.first().is_some_and(|c| c.is_alphabetic() && up(*c).is_some())
+            && !after.get(1).is_some_and(|c| c.is_alphanumeric());
+        let power = if digits > 0 && after[..digits] != ['-'] { digits } else { usize::from(letter) };
+        let based = i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == ')');
+        if c == '^' && based && power > 0 {
+            out.extend(after[..power].iter().filter_map(|&c| up(c)));
+            i += 1 + power;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out.into()
+}
+
 /// The text without its markup, as a voice reads it.
 pub fn plain_text(src: &str) -> String {
     parse_markup(src).into_iter().map(|r| r.text).collect()

@@ -172,7 +172,8 @@ fn kerning(a: Option<char>, b: char, family: Family, weight: f64, size: f64) -> 
 }
 
 fn upper(text: &str) -> String {
-    text.to_uppercase()
+    // The hand has no true capitals at a small size, so the board writes a head as it was typed.
+    if crate::look::board() { text.to_string() } else { text.to_uppercase() }
 }
 
 /// Width of plain text in `font`, in px.

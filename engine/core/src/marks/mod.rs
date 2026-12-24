@@ -736,7 +736,7 @@ fn tip_dot(dl: &mut DisplayList, at: Pt, color: Color) {
 /// Handwriting in the board's colour with the dark halo that keeps it readable over anything.
 fn hand_text(dl: &mut DisplayList, text: &str, size: f32, x: f64, top: f64, line_h: f64, color: Color) {
     let st = Style::new(Face::Hand, 600.0, size);
-    let run = shape(text, st);
+    let run = shape(&crate::markup::raised_powers(text), st);
     let base = top as f32 + crate::text::baseline_in(Face::Hand, size, line_h as f32);
     for blur in [14.0, 8.0, 3.0] {
         dl.run_glow(run.clone(), x as f32, base, Color::TRANSPARENT, (blur, BG));

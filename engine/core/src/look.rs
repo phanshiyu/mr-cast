@@ -27,7 +27,7 @@ pub const BOARD_BG: Color = Color::rgba8(0x16, 0x17, 0x14, 1.0);
 pub const GREEN: Color = Color::rgba8(0x52, 0xd2, 0x8a, 1.0);
 pub const ORANGE: Color = Color::rgba8(0xf0, 0x7b, 0x4c, 1.0);
 pub const CHALK: Color = Color::rgba8(0xec, 0xe9, 0xe0, 1.0);
-const CHALK_MUTED: Color = Color::rgba8(0xa6, 0xa3, 0x97, 1.0);
+pub const CHALK_MUTED: Color = Color::rgba8(0xa6, 0xa3, 0x97, 1.0);
 const CHALK_FAINT: Color = Color::rgba8(0x6e, 0x6d, 0x66, 1.0);
 const PANEL: Color = Color::rgba8(0x20, 0x21, 0x1d, 1.0);
 
@@ -246,12 +246,17 @@ pub fn hand(style: Style) -> Style {
     Style::new(Face::Hand, weight, style.size * HAND_SCALE)
 }
 
+/// The style `style` is drawn in: by hand on the board, itself off it.
+pub fn drawn(style: Style) -> Style {
+    if board() { hand(style) } else { style }
+}
+
 /// Sans text written by hand: the same words in the handwriting face, a little larger. Code stays in its mono face.
 fn by_hand(run: &Arc<ShapedRun>) -> Arc<ShapedRun> {
     if run.style.face != Face::Sans || run.text.is_empty() {
         return run.clone();
     }
-    shape(&run.text, hand(run.style))
+    shape(&crate::markup::raised_powers(&run.text), hand(run.style))
 }
 
 fn hex(c: Color) -> String {

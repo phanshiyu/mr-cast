@@ -287,7 +287,8 @@ impl DisplayList {
     /// Shapes and draws `text` with its baseline origin at (x, y); returns its advance.
     pub fn text(&mut self, text: &str, style: Style, x: f32, y: f32, color: Color) -> f32 {
         let run = shape(text, style);
-        let w = run.width;
+        // On the board it is written by hand (`look::swap_list`), so the pen moves on by the hand's width.
+        let w = shape(text, crate::look::drawn(style)).width;
         self.run(run, x, y, color);
         w
     }

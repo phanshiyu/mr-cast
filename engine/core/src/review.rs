@@ -31,6 +31,14 @@ pub fn findings(storyboard: &crate::model::Storyboard) -> Vec<Finding> {
 
 /// Ink of a finding's severity (`severityInk`), as a CSS colour.
 pub fn severity_ink(severity: &str) -> &'static str {
+    // The board has two colours: a bug is the problem's orange, a risk chalk, a nit quieter.
+    if crate::look::board() {
+        return match severity {
+            "bug" => "#ff6b7a",
+            "risk" => "#f2f4f8",
+            _ => "#9097a8",
+        };
+    }
     match severity {
         "bug" => "#ff6b7a",
         "risk" => "#ff9f43",

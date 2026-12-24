@@ -4,6 +4,7 @@
 use super::{Frame, SceneInput, SceneView, parse};
 use crate::anim::{Spring, spring};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit};
+use crate::chrome::marks::{draw_word, word_width};
 use crate::chrome::shell::{Aside, Shell};
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList};
@@ -130,23 +131,30 @@ impl ReviewView {
             let line = line_metrics(Face::Sans, 16.0).normal;
             let ph = line + 10.0 + 3.0;
             let py = y + (h - ph) / 2.0;
-            dl.rect(
-                ROW_PAD_X as f32,
-                py,
-                PILL_W as f32,
-                ph,
-                BoxStyle::fill(ink_alpha(&row.severity, "1f"))
-                    .radius(ph / 2.0)
-                    .border(ink_alpha(&row.severity, "99"), 1.5),
-            );
-            let tw = width(&label, st);
-            dl.text(
-                &label,
-                st,
-                ROW_PAD_X as f32 + 1.5 + (PILL_W as f32 - 3.0 - tw) / 2.0,
-                py + 1.5 + 5.0 + baseline_in(Face::Sans, 16.0, line),
-                ink,
-            );
+            if crate::look::board() {
+                // A word in the severity's colour; a risk is chalk underlined in the problem's orange.
+                let line = if row.severity == "risk" { crate::look::ORANGE } else { ink };
+                let x = ROW_PAD_X as f32 + (PILL_W as f32 - word_width(&row.severity, 18.0)) / 2.0;
+                draw_word(dl, &row.severity, 18.0, x, y + h / 2.0, ink, line);
+            } else {
+                dl.rect(
+                    ROW_PAD_X as f32,
+                    py,
+                    PILL_W as f32,
+                    ph,
+                    BoxStyle::fill(ink_alpha(&row.severity, "1f"))
+                        .radius(ph / 2.0)
+                        .border(ink_alpha(&row.severity, "99"), 1.5),
+                );
+                let tw = width(&label, st);
+                dl.text(
+                    &label,
+                    st,
+                    ROW_PAD_X as f32 + 1.5 + (PILL_W as f32 - 3.0 - tw) / 2.0,
+                    py + 1.5 + 5.0 + baseline_in(Face::Sans, 16.0, line),
+                    ink,
+                );
+            }
             draw_fit(dl, &row.place, l.where_x as f32, y + (h - row.place.height as f32) / 2.0, TextOpts::new(MUTED));
             let lines = row.claim.lines.len() as f64;
             draw_fit(

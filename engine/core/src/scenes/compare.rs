@@ -9,6 +9,7 @@ use super::{Frame, SceneInput, SceneView, parse};
 use crate::anim::{CLAMP, Spring, interpolate, spring};
 use crate::chrome::callout::header_box;
 use crate::chrome::fittext::{TextOpts, draw_fit, drawn_width};
+use crate::chrome::marks::draw_word;
 use crate::chrome::shell::Shell;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, PathBuilder, Shadow, Stroke};
@@ -750,6 +751,11 @@ fn tag_width(taken: Taken, mine: bool) -> f32 {
 fn draw_tag(dl: &mut DisplayList, x: f32, y: f32, h: f32, taken: Taken, mine: bool) {
     let w = tag_width(taken, mine);
     let chosen = taken == Taken::Chosen;
+    if crate::look::board() {
+        let color = if chosen { ACCENT } else { MUTED };
+        draw_word(dl, tag_text(taken, mine), 15.0, x + 12.0, y + h / 2.0, color, color);
+        return;
+    }
     let style = if chosen {
         BoxStyle::fill(ACCENT).radius(999.0)
     } else {

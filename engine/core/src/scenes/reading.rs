@@ -402,7 +402,13 @@ impl SceneView for ReadingView {
             let hl = line_metrics(Face::Sans, 20.0).normal;
             // With every item routine there is nothing to read first, only the count of what to skim.
             if !l.rows.is_empty() {
-                dl.text("READ FIRST", head, ROW_PAD_X as f32, baseline_in(Face::Sans, 20.0, hl), MUTED);
+                // On the board a head is written as a sentence, large enough to read.
+                if crate::look::board() {
+                    let head = Style::sans(700.0, 22.0);
+                    dl.text("Read first", head, ROW_PAD_X as f32, baseline_in(Face::Sans, 20.0, hl), MUTED);
+                } else {
+                    dl.text("READ FIRST", head, ROW_PAD_X as f32, baseline_in(Face::Sans, 20.0, hl), MUTED);
+                }
             }
             for (i, row) in l.rows.iter().enumerate() {
                 self.row(dl, l, row, START + i as f64 * stagger, f.frame);
