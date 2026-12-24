@@ -191,9 +191,6 @@ importers:
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
       lucide-react:
         specifier: ^1.57.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -231,6 +228,9 @@ importers:
       driftwall:
         specifier: 0.8.1
         version: 0.8.1
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       fallow:
         specifier: 3.58.0
         version: 3.58.0

@@ -4,7 +4,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { UserError } from './errors.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -90,9 +90,14 @@ function engineBinary() {
 }
 
 let colours;
-/** src/engine/highlight.ts, bundled with esbuild on first use: the player's own highlighter. */
+/** src/engine/highlight.ts, the player's own highlighter: built into the package, bundled on first use in a checkout. */
 async function highlighter() {
   colours ??= (async () => {
+    // A package has no lock file and no esbuild: scripts/build-cli.mjs built this when it was packed. A checkout
+    // bundles the source, so an edit shows at once.
+    if (!fs.existsSync(path.join(ROOT, 'pnpm-lock.yaml'))) {
+      return import(pathToFileURL(path.join(ROOT, 'dist/cli/highlight.mjs')).href);
+    }
     const { build } = await import('esbuild');
     const result = await build({
       entryPoints: [path.join(ROOT, 'src/engine/highlight.ts')],

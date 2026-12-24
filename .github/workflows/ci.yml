@@ -101,7 +101,9 @@ jobs:
       - if: steps.wasm.outputs.cache-hit != 'true'
         run: node scripts/build-wasm.mjs
       - run: pnpm exec vite build
-      - run: test -f dist/index.html && ls dist/assets/*.wasm
+      # The parts of src/ the CLI runs, which the package ships in place of esbuild.
+      - run: node scripts/build-cli.mjs
+      - run: test -f dist/index.html && ls dist/assets/*.wasm dist/cli/highlight.mjs dist/cli/report.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: player
@@ -379,6 +381,8 @@ jobs:
           tar -tzf "$RUNNER_TEMP"/pack/*.tgz > "$RUNNER_TEMP/files.txt"
           grep -qx 'package/engine/bin/linux-x64/mr-cast-engine' "$RUNNER_TEMP/files.txt"
           grep -q '^package/dist/assets/.*\.wasm$' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/dist/cli/highlight.mjs' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/dist/cli/report.mjs' "$RUNNER_TEMP/files.txt"
           ! grep -E '^package/engine/(target|core|cli|wasm)/' "$RUNNER_TEMP/files.txt"
       - name: Install the tarball with npm
         run: npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/pack/*.tgz
@@ -390,7 +394,10 @@ jobs:
           MRC="$RUNNER_TEMP/prefix/bin/mr-cast"
           "$MRC" --version
           mkdir -p "$RUNNER_TEMP/gallery" && cp examples/gallery/*.json "$RUNNER_TEMP/gallery/"
-          "$MRC" validate --dir "$RUNNER_TEMP/gallery"
+          "$MRC" validate --dir "$RUNNER_TEMP/gallery" > "$RUNNER_TEMP/validate.txt" 2>&1 || { cat "$RUNNER_TEMP/validate.txt"; exit 1; }
+          cat "$RUNNER_TEMP/validate.txt"
+          # validate only warns when it cannot load the layout report, and would pass with the text unchecked.
+          if grep -q 'could not check that the text fits' "$RUNNER_TEMP/validate.txt"; then exit 1; fi
           "$MRC" still 0 7 --dir "$RUNNER_TEMP/gallery" --out "$RUNNER_TEMP/stills"
           test "$(find "$RUNNER_TEMP/stills" -name '*.png' -size +10k | wc -l)" -eq 2
           "$MRC" render --no-voice --dir "$RUNNER_TEMP/gallery" --out "$RUNNER_TEMP/gallery.mp4"

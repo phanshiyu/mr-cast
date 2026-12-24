@@ -11,8 +11,9 @@
 %%  - CLI -> engine: bin/lib/engine.mjs writes props JSON and spawns the mr-cast-engine binary (engine/cli).
 %%  - page -> engine: src/player/CanvasPlayer.tsx imports `mrc-wasm`, a vite alias to the wasm-pack build of engine/wasm.
 %%    driftwall resolves the alias into engine/wasm/, so that one is an arrow (web-app --> engine-wasm).
-%%  - CLI -> src: esbuild bundles src/utils/report.ts into `validate` (bin/lib/validate-fit.mjs) and src/engine/highlight.ts
-%%    into `render` (bin/lib/engine.mjs). The CLI never imports src/ but types.
+%%  - CLI -> src: `validate` (bin/lib/validate-fit.mjs) runs src/utils/report.ts and `render` (bin/lib/engine.mjs) runs
+%%    src/engine/highlight.ts, each bundled by esbuild: at pack time into dist/cli/ (scripts/build-cli.mjs), on first use
+%%    in a checkout. The CLI never imports src/ but types.
 
 %% Pictures: `driftwall render --depth 1` is the three-stack overview, `driftwall render --focus engine` one stack.
 %% CONTRIBUTING.md and engine/README.md keep generated copies that `pnpm check` keeps current.
