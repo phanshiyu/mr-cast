@@ -16,7 +16,7 @@ const MORE_H = 44;
 /** The file:line column never takes more than this share of the row, so the check keeps its room. */
 const WHERE_SHARE = 0.42;
 
-export interface PlacedItem {
+interface PlacedItem {
   item: ReadingEntry;
   y: number;
   h: number;
@@ -27,7 +27,7 @@ export interface PlacedItem {
   flag: Fit | null;
 }
 
-export interface ReadingLayout {
+interface ReadingLayout {
   rows: PlacedItem[];
   lineHeight: number;
   whereX: number;

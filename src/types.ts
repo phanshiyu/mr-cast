@@ -1,6 +1,6 @@
 // ─── hunks.json (written by `mr-cast extract` or `mr-cast explain snippet`) ──
 
-export type DiffLineType = 'context' | 'add' | 'del';
+type DiffLineType = 'context' | 'add' | 'del';
 
 export interface DiffLine {
   type: DiffLineType;
@@ -34,7 +34,7 @@ export type HunkMap = Record<string, Hunk>;
 // ─── storyboard.json (written by the LLM) ────────────────────────────────────
 // `mr-cast schema` (bin/lib/schema.mjs) prints this block, from the Risk declaration up to the next section, a type at a time.
 
-export type Risk = 'low' | 'medium' | 'high';
+type Risk = 'low' | 'medium' | 'high';
 
 /**
  * Text drawn on screen (labels, captions, bullets, notes, cells, actions, gaps, callouts, titles) never gets
@@ -44,7 +44,7 @@ export type Risk = 'low' | 'medium' | 'high';
  * code may sit inside a mark or a tone; nothing else nests. A backslash keeps * ` = [ ] { } literal. Code
  * names, file paths and test names are shown as written. Narration, `say` and pen notes stay plain.
  */
-export type DisplayText = string;
+type DisplayText = string;
 
 /** What a diff does to an item. Drawn green with a NEW badge, red struck through with REMOVED, or blue with CHANGED. */
 export type Change = 'added' | 'removed' | 'modified';
@@ -120,7 +120,7 @@ export type PenMark = 'circle' | 'underline' | 'box' | 'arrow' | 'strike' | 'cro
  * Optional pen marks on a step. The mark draws itself in the half second before the step's words and
  * is gone when the next step starts.
  */
-export interface PenMarks {
+interface PenMarks {
   /** Drawn on the step's first focus ref (all of it, for a range), or a code step's lines or `token`. */
   mark?: PenMark;
   /** A short handwritten label beside the mark, up to 40 characters, e.g. "single point of failure". Needs `mark`. */
@@ -136,7 +136,7 @@ export interface PenMarks {
 }
 
 /** A point on the stage, as fractions of its width and height from the top left, e.g. [0.5, 0.1]. */
-export type InkPoint = [x: number, y: number];
+type InkPoint = [x: number, y: number];
 
 /**
  * One thing the pen draws, named by exactly one verb. A ref is what the step's `focus` takes; on a code step it is a
@@ -184,10 +184,10 @@ export interface InkItem {
  * range or text on its lines. The view eases there as the step starts and follows the refs as later steps move them;
  * ink and pen marks move with the content. The narration before the first step shows the whole scene.
  */
-export type Camera = 'all' | FocusRef | FocusRef[] | { on: FocusRef | FocusRef[]; zoom?: number };
+type Camera = 'all' | FocusRef | FocusRef[] | { on: FocusRef | FocusRef[]; zoom?: number };
 
 /** A step's camera, on every scene whose steps take refs, and on code. */
-export interface Framing {
+interface Framing {
   /** Zooms and pans to what it names until a later step's camera, e.g. { "on": "cache", "zoom": 3 }, then "all". */
   camera?: Camera;
 }
@@ -218,7 +218,7 @@ export interface TextLead {
   quote?: DisplayText;
 }
 
-export interface TextSide extends TextLead {
+interface TextSide extends TextLead {
   /** A heading above the side, in small capitals in the side's tone. */
   label?: string;
   /** The line under the side's lead. */
@@ -228,7 +228,7 @@ export interface TextSide extends TextLead {
   tone?: Tone;
 }
 
-export interface TextStep extends Omit<StateStep, 'callout'> {
+interface TextStep extends Omit<StateStep, 'callout'> {
   /** New text from this step on, by ref: the lead's field name ("headline", "number", ...), "note" or "kicker". */
   set?: Record<string, DisplayText>;
 }
@@ -317,7 +317,7 @@ export interface GraphEdge {
 }
 
 /** A table drawn beside a graph, whose cells steps change with the graph, such as each node's distance so far. */
-export interface GraphTable {
+interface GraphTable {
   /** Column headers, left to right. Up to 4 fit beside the graph. */
   columns: string[];
   /** One cell per column; `{ before, after }` strikes the old value beside the new. Up to 8. */
@@ -487,7 +487,7 @@ export interface SequenceMessage extends Marks {
   note?: string;
 }
 
-export interface SequenceScene extends SceneBase {
+interface SequenceScene extends SceneBase {
   type: 'sequence';
   title?: string;
   participants: SequenceParticipant[];
@@ -502,7 +502,7 @@ export interface SequenceScene extends SceneBase {
   steps?: FocusStep[];
 }
 
-export type Cardinality = 'one-to-one' | 'one-to-many' | 'many-to-many';
+type Cardinality = 'one-to-one' | 'one-to-many' | 'many-to-many';
 
 export interface ErField extends Marks {
   name: string;
@@ -570,7 +570,7 @@ export interface StateScene extends SceneBase {
   steps?: FocusStep[];
 }
 
-export interface MermaidScene extends SceneBase {
+interface MermaidScene extends SceneBase {
   type: 'mermaid';
   title?: string;
   /** Mermaid source for diagrams no other scene covers. Rendered as a static diagram. */
@@ -619,7 +619,7 @@ export interface TestEntry {
   was?: DisplayText;
 }
 
-export interface TestsStep extends FocusStep {
+interface TestsStep extends FocusStep {
   /** The callout during this step. Defaults to the names of the tests the step focuses, with their status; "" shows none. */
   callout?: DisplayText;
 }
@@ -678,13 +678,13 @@ export interface Finding {
  * Review mode: a short recap of the storyboard's `findings` at the end of the video, grouped by severity, each
  * with its file:line and claim, under "Claude's review". Only when there are findings.
  */
-export interface ReviewScene extends SceneBase {
+interface ReviewScene extends SceneBase {
   type: 'review';
   title?: string;
 }
 
 /** One hunk of the reading order. Its file and lines come from hunks.json, never typed. */
-export interface ReadingItem {
+interface ReadingItem {
   hunkId: string;
   /**
    * The lines that matter, "a-b" (or one line number), inside the hunk's own lines: reading.md, the terminal and
@@ -714,7 +714,7 @@ export interface ReadingItem {
  * reading.md, `mr-cast outline` and the player's Reading order panel list them all. In review mode a pre-read also
  * carries the findings, so it has no review scene.
  */
-export interface ReadingScene extends SceneBase {
+interface ReadingScene extends SceneBase {
   type: 'reading';
   title?: string;
   /** Required in a pre-read. Left out in any other video, the scene draws `brief.check`, which then must not be empty. */
@@ -730,7 +730,7 @@ export type TableCell = string | { before: string; after: string };
  */
 export type TableRow = Pick<Marks, 'badge' | 'tone'> & { /** Not drawn until a step shows it ("show": [3]), as a ledger gains a row. */ hidden?: boolean } & ({ cells: TableCell[]; change?: 'modified' } | { cells: string[]; change: 'added' | 'removed' });
 
-export interface TableStep extends StateStep {
+interface TableStep extends StateStep {
   /** New cells by "Header@row", e.g. { "Balance@2": "40" }; `{ before, after }` strikes the old value beside the new. */
   set?: Record<string, TableCell>;
   /** Rows (by index) and cells ("Header@row") to colour from this step on, e.g. { "3": "bad" } for a rejected row. */
@@ -763,7 +763,7 @@ export interface TableScene extends SceneBase {
 /** Colour of a series, event or span. Neutral is grey, accent is the highlight blue, good green, bad red, warn amber. */
 export type Tone = 'neutral' | 'accent' | 'good' | 'bad' | 'warn';
 
-export interface ChartSeries {
+interface ChartSeries {
   /** Shown in the legend, e.g. "before" and "after". */
   name: string;
   /** One number per label, in the same order. Bars and slices need values of 0 or more. */
@@ -883,7 +883,7 @@ export interface Layer extends Marks {
 }
 
 /** The way back from where a request is answered early, e.g. a rate limiter's 429. */
-export interface LayerSkip {
+interface LayerSkip {
   /** The stop that answers. The token turns back up there, and the stops after it are drawn as never reached. */
   at: string;
   /** What the token says on its way back up, e.g. "429 Too Many Requests". */
@@ -893,7 +893,7 @@ export interface LayerSkip {
 }
 
 /** A request travelling through the stack, drawn as a token that moves from stop to stop. */
-export interface LayerPath {
+interface LayerPath {
   /** What the token says on its way down, e.g. "POST /orders". */
   label?: string;
   /**
@@ -938,7 +938,7 @@ export type StateValue = DisplayText | number;
  * state with every change of the steps up to and including it applied in order.
  * A step without `focus` focuses what it sets, moves or shows; a step that only hides needs a `focus`.
  */
-export interface StateStep extends Omit<FocusStep, 'focus'> {
+interface StateStep extends Omit<FocusStep, 'focus'> {
   focus?: FocusStep['focus'];
   /** Items to show from this step on, by focus ref, such as "ptr:mid", an object id, or a table row index. */
   show?: (string | number)[];
@@ -995,7 +995,7 @@ export interface ArrayStep extends StateStep {
 }
 
 /** One array of an `array` scene with `arrays`: a row of its own, with its own name, indexes and pointers. */
-export interface ArrayRow {
+interface ArrayRow {
   /** Names its cells in refs, "left[0]" or "left[0-1]", and the whole array, "array:left". Different for every array. */
   name: string;
   /** Drawn above the array. Defaults to the name. */
@@ -1057,7 +1057,7 @@ export type MemoryValue = StateValue | { ref: string };
  */
 export type MemoryMembers = Record<string, MemoryValue> | [name: string, value: MemoryValue][];
 
-export interface MemoryFrame {
+interface MemoryFrame {
   /** The function's name, e.g. "main" or "add_item". Different for every frame; a recursive call reads "fact(2)". */
   name: string;
   /** Its local variables, name to value, e.g. { "cart": { "ref": "c1" }, "total": 0 }. */
@@ -1066,7 +1066,7 @@ export interface MemoryFrame {
   hidden?: boolean;
 }
 
-export interface MemoryObject {
+interface MemoryObject {
   /** Named by refs and steps, e.g. "c1". Different from every frame name. */
   id: string;
   /** What it is, e.g. "list", "dict", "Cart", drawn as its header. Defaults to the id. */
@@ -1109,18 +1109,18 @@ export interface MemoryScene extends SceneBase {
  * the words are where the line starts drawing; on a map, where the route arrives. A plot step's trace takes ids alone,
  * timed by the step's own `when`.
  */
-export type TraceEntry = string | { ref: string; when?: string };
+type TraceEntry = string | { ref: string; when?: string };
 
 /**
  * A move played across a step's words: the transform it ends on, and the words of the `say` it starts on (without
  * them, when the voice starts). It runs at an even pace to the end of the say.
  */
-export interface SvgMove {
+interface SvgMove {
   to: string;
   when?: string;
 }
 
-export interface SvgStep extends StateStep {
+interface SvgStep extends StateStep {
   /** New text for `<text>` elements by id, e.g. { "total": "312" }. */
   set?: Record<string, string>;
   /**
@@ -1203,10 +1203,10 @@ export interface SvgScene extends SceneBase {
  * max with any number of arguments, and sum(k, from, to, term), which adds term for each whole k from `from` to
  * `to`. A sum whose `to` is not whole adds its last term in part, so a tweened bound grows it smoothly.
  */
-export type PlotNumber = number | string;
+type PlotNumber = number | string;
 
 /** One axis: its range, and how its ticks and label are drawn. */
-export interface PlotAxis {
+interface PlotAxis {
   /** The value at the left (x) or bottom (y) end. */
   from: number;
   /** The value at the right or top end. Greater than `from`. */
@@ -1247,7 +1247,7 @@ interface PlotPartBase {
  * A line: `y` as an expression in x and the parameters, drawn across `from` to `to` (default the x axis), or a
  * curve when `x` is given too: `x` and `y` in t, drawn for t across `t`. A line breaks where it has no value.
  */
-export interface PlotFunction extends PlotPartBase {
+interface PlotFunction extends PlotPartBase {
   y: PlotNumber;
   /** For a curve, x as an expression in t. */
   x?: PlotNumber;
@@ -1260,14 +1260,14 @@ export interface PlotFunction extends PlotPartBase {
 }
 
 /** Data points, as a line through them ("line", the default), dots ("points"), or both. */
-export interface PlotSeries extends PlotPartBase {
+interface PlotSeries extends PlotPartBase {
   points: [x: number, y: number][];
   style?: 'line' | 'points' | 'both';
   dashed?: boolean;
 }
 
 /** A dot, with its label beside it. `at` is [x, y], or x alone on a number line. */
-export interface PlotPoint extends PlotPartBase {
+interface PlotPoint extends PlotPartBase {
   at: [PlotNumber, PlotNumber] | PlotNumber;
   /** Where its label goes. Defaults to the first of above, right, left and below that is clear. */
   side?: 'above' | 'below' | 'left' | 'right';
@@ -1276,20 +1276,20 @@ export interface PlotPoint extends PlotPartBase {
 }
 
 /** An arrow from `from` (default the origin) to `to`, its label past the tip. */
-export interface PlotVector extends PlotPartBase {
+interface PlotVector extends PlotPartBase {
   to: [PlotNumber, PlotNumber] | PlotNumber;
   from?: [PlotNumber, PlotNumber] | PlotNumber;
 }
 
 /** A shaded area between a line and y = 0 (`under`), or between two lines (`between`), across `from` to `to`. Give one of `under` and `between`; they name lines of x, not curves. */
-export interface PlotArea extends PlotPartBase {
+interface PlotArea extends PlotPartBase {
   under?: string;
   between?: [string, string];
   from?: PlotNumber;
   to?: PlotNumber;
 }
 
-export interface PlotStep extends StateStep {
+interface PlotStep extends StateStep {
   /** New parameter values, e.g. { "n": 3 }. Every part that reads one moves or reshapes to it over the step's start. */
   set?: Record<string, number>;
   /**
@@ -1334,7 +1334,7 @@ export interface PlotScene extends SceneBase {
 }
 
 /** A point on the globe as [latitude, longitude] in degrees: north and east positive, e.g. [1.36, 103.99] for Singapore Changi. */
-export type LatLng = [lat: number, lng: number];
+type LatLng = [lat: number, lng: number];
 
 /**
  * What a map frames: "world", the refs it fits round (countries, places, routes, lines, regions), or a box from its
@@ -1343,7 +1343,7 @@ export type LatLng = [lat: number, lng: number];
  */
 export type MapView = 'world' | string[] | { box: [southWest: LatLng, northEast: LatLng] };
 
-export interface MapPlace {
+interface MapPlace {
   /** The ref steps name it by, e.g. "sin". Not a country code. */
   id: string;
   /** Where: [lat, lng], or a country code or name for that country's label point (to name a country on the map). */
@@ -1359,7 +1359,7 @@ export interface MapPlace {
   hidden?: boolean;
 }
 
-export interface MapRoute {
+interface MapRoute {
   id: string;
   /** Where it goes, in order: place ids or [lat, lng] points, two or more. Each leg follows the great circle, the shortest path on the globe. */
   stops: (string | LatLng)[];
@@ -1371,7 +1371,7 @@ export interface MapRoute {
 }
 
 /** A parallel (give `lat`) or a meridian (give `lng`), whole or between `from` and `to`, which a trace draws in that order. */
-export interface MapLine {
+interface MapLine {
   id: string;
   /** The latitude of a parallel, such as 49. */
   lat?: number;
@@ -1386,7 +1386,7 @@ export interface MapLine {
 }
 
 /** An area to shade: an outline of your own, or a group of countries drawn and lit as one. */
-export interface MapRegion {
+interface MapRegion {
   id: string;
   /** Its corners as [lat, lng], in order, three or more; it closes itself. */
   outline?: LatLng[];
@@ -1399,7 +1399,7 @@ export interface MapRegion {
   hidden?: boolean;
 }
 
-export interface MapStep extends StateStep {
+interface MapStep extends StateStep {
   /** Where the camera goes from this step on, eased there at the step's start. */
   view?: MapView;
   /** Countries, places, routes, lines and regions to colour from this step on, e.g. { "CAN": "accent" }. */
@@ -1444,7 +1444,7 @@ export interface MapScene extends SceneBase {
   steps?: MapStep[];
 }
 
-export interface FileEntry extends Pick<Marks, 'change' | 'badge' | 'tone'> {
+interface FileEntry extends Pick<Marks, 'change' | 'badge' | 'tone'> {
   /** Repository-relative path. */
   path: string;
   /** What the diff does to the file. In a diff walkthrough defaults to what hunks.json says. */
@@ -1515,7 +1515,7 @@ export type CompareCell = DisplayText | { code: string; lang?: string } | { imag
  * and context lines in `lines` by old-file line numbers, `"new"` the added and context lines by new-file numbers.
  * The cell names its file and line numbers quietly above the code. Up to 8 lines read well.
  */
-export interface HunkCell {
+interface HunkCell {
   /** A hunk id from `mr-cast extract`, or a snippet id from `explain snippet` (for "new"). */
   hunk: string;
   side: 'old' | 'new';
@@ -1526,7 +1526,7 @@ export interface HunkCell {
 /** Which side of a compare row is better: a green check, a red cross, or an amber warning on that side's cell. */
 export type Verdict = 'good' | 'bad' | 'warn';
 
-export interface CompareSide {
+interface CompareSide {
   /** E.g. "Before", "After", "Option A", "Redis", "Without the cache". */
   title: string;
   /** Colour of the side's title and frame. Defaults to neutral for the first side and accent for the second. */
@@ -1626,7 +1626,7 @@ export type ImageFit = 'contain' | 'cover';
 export type ImageBox = [x: number, y: number, width: number, height: number];
 
 /** A part of the picture that steps light and ink draws on, such as a face, a button or a building. */
-export interface ImageRegion {
+interface ImageRegion {
   /** Named by steps' `focus`, ink, and `kenBurns`. */
   id: string;
   box: ImageBox;
@@ -1674,16 +1674,16 @@ export type Scene = TextScene | GraphScene | CodeScene | FlowScene | SequenceSce
  * "inferred" (you worked it out, and nothing the author wrote says it) or "unknown" (nothing says it, and the video
  * says so).
  */
-export type BriefSource = string;
+type BriefSource = string;
 
 /** Why this change exists and who says so: one or two sentences. Use source "unknown" when nothing says. */
-export interface BriefWhy {
+interface BriefWhy {
   text?: string;
   source: BriefSource;
 }
 
 /** One concrete case, before and after: what happened to an input, and what happens now. */
-export interface BriefCase {
+interface BriefCase {
   /** What happened before the change, in one or two sentences, with a real input. */
   before: string;
   /** What happens now, for the same input. */
@@ -1693,7 +1693,7 @@ export interface BriefCase {
 }
 
 /** The idea of the change and what the author decided on the way. */
-export interface BriefApproach {
+interface BriefApproach {
   /** The idea, in one or two sentences. */
   text: string;
   /**
@@ -1709,7 +1709,7 @@ export interface BriefApproach {
  * nobody names. The player and guide.md label a "mine" decision as not the author's, so do not make one up to fill
  * the list; leave the list short.
  */
-export interface BriefDecision {
+interface BriefDecision {
   text: string;
   source: string;
   /** Where to see it: hunk ids, `path:line` or `path:a-b`. Expected when `source` is "code". */
@@ -1717,7 +1717,7 @@ export interface BriefDecision {
 }
 
 /** One part of the change: the hunks that belong together. */
-export interface BriefPart {
+interface BriefPart {
   name: string;
   /** "core" is the change itself, "support" what it needs, "routine" what a reviewer may skim. */
   weight: 'core' | 'support' | 'routine';
@@ -1737,7 +1737,7 @@ export interface BriefPart {
 }
 
 /** How we know it works. */
-export interface BriefProof {
+interface BriefProof {
   /** What a test shows, each with the test's name or file. Empty when no test does. */
   tested: string[];
   /** What nothing shows. */
@@ -1747,7 +1747,7 @@ export interface BriefProof {
 }
 
 /** One place a reviewer should open first. */
-export interface BriefCheck {
+interface BriefCheck {
   /** The file's path. */
   file: string;
   /** A line number or "a-b" range in that file. */
@@ -1831,7 +1831,7 @@ export interface Storyboard {
   plan?: Record<string, TopicPick>;
 }
 
-export interface SkippedHunk {
+interface SkippedHunk {
   hunkId: string;
   reason: string;
 }
@@ -1886,7 +1886,7 @@ export interface VoiceClip {
   speed?: number;
 }
 
-export interface VoiceSentence {
+interface VoiceSentence {
   words: number;
   /** Seconds from the clip's start to the sentence's first and last sound. */
   start: number;

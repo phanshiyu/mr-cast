@@ -38,7 +38,7 @@ const CORNER = 14;
 /** Cubic segments in every arrow, so an arrow that re-routes can blend between any two shapes. */
 const SEGMENTS = 9;
 
-export interface MemoryRow {
+interface MemoryRow {
   /** Its state key, from `memberKey`: "v:frame/var" or "f:object/field". */
   key: string;
   name: Fit;
@@ -46,7 +46,7 @@ export interface MemoryRow {
   y: number;
 }
 
-export interface MemoryCard {
+interface MemoryCard {
   /** "fr:name" for a frame, "o:id" for an object. */
   key: string;
   title: Fit;
@@ -62,7 +62,7 @@ export interface MemoryCard {
   valueW: number;
 }
 
-export interface MemoryLayout {
+interface MemoryLayout {
   cards: MemoryCard[];
   /** Each card by its key, and each row's card and row by the row's key. */
   card: Map<string, MemoryCard>;

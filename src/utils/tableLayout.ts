@@ -43,12 +43,12 @@ const isCodeLike = (text: string) =>
  */
 const CASED_HEADER = /[\^_=`[\]{}<>\\|*+]|\w\(|[a-z][A-Z]/;
 
-export type PlacedCell =
+type PlacedCell =
   | { kind: 'text'; mono: boolean; text: Fit }
   /** `inline` puts the struck value and the new one on one line; otherwise the new value goes under the old. */
   | { kind: 'change'; mono: boolean; inline: boolean; before: Fit; after: Fit };
 
-export interface PlacedRow {
+interface PlacedRow {
   row: TableRow;
   /** Added, removed, or modified (explicitly or because a cell holds a before and after). */
   change: 'added' | 'removed' | 'modified' | null;
@@ -57,7 +57,7 @@ export interface PlacedRow {
   h: number;
 }
 
-export interface TableLayout {
+interface TableLayout {
   font: number;
   lineHeight: number;
   /** Left edge and width of each column, in layout pixels from the row's left edge. */

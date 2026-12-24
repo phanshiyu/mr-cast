@@ -39,17 +39,11 @@ import { ReadingPanel } from './ReadingPanel';
 import { guidePanel, sceneQuestions } from '../shared/guide.mjs';
 import { readingOrder } from '../shared/reading.mjs';
 import type { HunkMap, ImageManifest, Plan, Scene, Voiceover, WalkthroughProps } from './types';
+import type { SpokenSegment } from '../shared/timing.mjs';
 import { captionPage } from './utils/captions';
 import { CanvasPlayer } from './player/CanvasPlayer';
 import type { PlayerHandle } from './player/types';
-import {
-  formatTime,
-  spokenAt,
-  timeline,
-  totalDurationInFrames,
-  type SpokenSegment,
-  type TimedScene,
-} from './utils/timing';
+import { formatTime, spokenAt, timeline, totalDurationInFrames, type TimedScene } from './utils/timing';
 import { QuickEndCard, VoiceFailed } from './QuickParts';
 
 interface Meta {

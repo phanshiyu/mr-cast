@@ -12,7 +12,7 @@ const ASIDE_GAP = 32;
 const TITLE_ONE_LINE_MIN = 42;
 const WITH_ASIDE = new Set<Scene['type']>(['text', 'graph', 'state', 'table', 'er', 'chart', 'files', 'review']);
 
-export interface ShellFits {
+interface ShellFits {
   eyebrow: Fit;
   title: Fit | null;
 }

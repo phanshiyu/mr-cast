@@ -34,12 +34,12 @@ const WHERE_GAP = 4;
  * What the step card shows: the payload as one line of code, real lines of the diff, or else the action as a
  * headline. `rows` of a code card are indexes into `hunk.lines`, each with whether the stage lights it.
  */
-export type StepCard =
+type StepCard =
   | { kind: 'payload'; text: string; language: string; lines: Fit }
   | { kind: 'code'; hunk: Hunk; rows: { index: number; lit: boolean }[]; light: boolean; where: string; lines: Fit }
   | { kind: 'headline'; text: Fit };
 
-export interface FlowLayout {
+interface FlowLayout {
   stepH: number;
   listW: number;
   panelW: number;

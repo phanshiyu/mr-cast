@@ -33,7 +33,7 @@ function badgeWidth(text: string): number {
 }
 
 /** A transition label pill: its text fitted to LABEL_MAX_CHARS monospace cells, and the pill's size. */
-export interface LabelBox {
+interface LabelBox {
   text: Fit;
   w: number;
   h: number;
@@ -65,7 +65,7 @@ function stateWidth(state: StateNode): number {
   return Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
 }
 
-export interface PlacedState {
+interface PlacedState {
   state: StateNode;
   /** Its label, fitted to its pill. */
   label: Fit;
@@ -79,7 +79,7 @@ export interface PlacedState {
   h: number;
 }
 
-export interface RoutedTransition {
+interface RoutedTransition {
   transition: StateTransition;
   /** SVG path data ending ARROW_LEN short of `tip`, so the arrowhead covers the gap. */
   d: string;
@@ -90,7 +90,7 @@ export interface RoutedTransition {
   label: (Pt & LabelBox) | null;
 }
 
-export interface StateLayout {
+interface StateLayout {
   states: PlacedState[];
   transitions: RoutedTransition[];
   entry: { dot: Pt; d: string; tip: Pt; dir: Pt } | null;

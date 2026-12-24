@@ -8,7 +8,7 @@ import { splitRows, type SplitRow } from './diffRows';
 import { CHANGE_WORD } from './marks';
 import { layoutSteps, type FlowSteps, type StepLayout } from './stepsLayout';
 
-export type View = 'split' | 'morph';
+type View = 'split' | 'morph';
 
 const SIGN_W = 26;
 /** The narrowest line number column, with one number per row (split, or a source snippet) and with two (morph). */
@@ -74,7 +74,7 @@ export function expandTabs(text: string): string {
 }
 
 /** Code font and row height, sized so the longest shown line fits the code column. */
-export interface CodeMetrics {
+interface CodeMetrics {
   fontSize: number;
   rowH: number;
   /** The shown lines at the smallest readable size, and at the size they are drawn, for the report. */
@@ -127,7 +127,7 @@ function defaultView(hunk: Hunk, scene: CodeScene): View {
  * One displayed row: a side-by-side pair of hunk.lines indices, or the same index twice in morph view.
  * `step` is the focus step the row belongs to, numbered top to bottom.
  */
-export interface Slot extends SplitRow {
+interface Slot extends SplitRow {
   step: number | null;
 }
 
@@ -206,7 +206,7 @@ function headerFits(pathText: string, header: string | undefined, width: number)
 type CalloutAt = 'beside' | 'below' | 'flow';
 
 /** The output pane steps print into, beside the code: its window and every step's lines, wrapped as a terminal wraps them. */
-export interface OutputPaneLayout {
+interface OutputPaneLayout {
   x: number;
   width: number;
   title: Fit;
@@ -255,7 +255,7 @@ function layoutOutput(scene: CodeScene, x: number, width: number): OutputPaneLay
   };
 }
 
-export interface CodeLayout {
+interface CodeLayout {
   view: View;
   flow: FlowSteps | null;
   slots: Slot[];

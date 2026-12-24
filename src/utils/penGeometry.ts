@@ -66,7 +66,7 @@ export interface LayoutBoxes {
 }
 
 /** Where a scene draws a laid-out picture in its content box: layout point (x, y) lands at (left + x * scale, top + y * scale). */
-export interface Stage {
+interface Stage {
   left: number;
   top: number;
   scale: number;

@@ -22,7 +22,7 @@ const TICK_ZONE = 44;
 const SPAN_H = 44;
 const SPAN_GAP = 14;
 
-export interface PlacedEvent {
+interface PlacedEvent {
   event: TimelineEvent;
   index: number;
   x: number;
@@ -38,7 +38,7 @@ export interface PlacedEvent {
   stem: { x: number; y: number }[];
 }
 
-export interface PlacedSpan {
+interface PlacedSpan {
   span: TimelineSpan;
   /** Its place in the scene's spans, which `sp:<index>` names; the layout sorts spans by start. */
   index: number;
@@ -50,7 +50,7 @@ export interface PlacedSpan {
   inside: boolean;
 }
 
-export interface TimelineLayout {
+interface TimelineLayout {
   axisY: number;
   x: (v: number) => number;
   ticks: { x: number; text: string }[];
