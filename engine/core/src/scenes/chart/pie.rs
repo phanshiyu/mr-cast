@@ -8,11 +8,13 @@ use super::layout::{
 use super::{ChartScene, Ctx, hex_alpha, label_color, slice_color, value_emphasis};
 use crate::anim::{CLAMP, Easing, interpolate};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
+use crate::chrome::marks::shade;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Shadow, Stroke, svg_path};
 use crate::text::{Face, Style, baseline_in, line_metrics, width};
 use crate::theme::{BG, MUTED, TEXT};
 use crate::timing::{build_frames, js_round};
+use std::f64::consts::PI;
 
 const START: f64 = 20.0;
 
@@ -78,6 +80,21 @@ impl Pie {
             CLAMP.eased(Easing::OutCubic),
         );
         let legend_in = interpolate(frame, &[START + 10.0, START + 26.0], &[0.0, 1.0], CLAMP);
+        // A slice under a tenth of the whole has its share written outside the circle on the board.
+        let share_text = |i: usize| {
+            let pct = if total > 0.0 { shares[i] / total * 100.0 } else { 0.0 };
+            format!("{}%", pct_text(pct))
+        };
+        let share_place = |i: usize| {
+            let (from, span) = angles[i];
+            let mid = from + span / 2.0;
+            let outside = crate::look::board() && span < PI * 0.2;
+            let inside = if l.hole > 0.0 { (l.r + l.hole) / 2.0 } else { l.r * 0.64 };
+            let (x, y) = point(l.cx, l.cy, if outside { l.r + 30.0 } else { inside }, mid);
+            (x, y, outside)
+        };
+        let st = Style::mono(800.0, 22.0);
+        let lh = line_metrics(Face::Mono, 22.0).normal;
         for i in 0..n {
             let (from, span) = angles[i];
             let end = (from + span).min(sweep);
@@ -92,6 +109,14 @@ impl Pie {
             let Some(path) = svg_path(&d) else { continue };
             dl.group(|dl| {
                 dl.fade(e.opacity as f32);
+                if crate::look::board() {
+                    let (x, y, outside) = share_place(i);
+                    let half = f64::from(width(&share_text(i), st)) / 2.0 + 6.0;
+                    let room = kurbo::Rect::new(x - half, y - 14.0, x + half, y + 14.0);
+                    let labelled = !outside && span >= 0.32 && from + span <= sweep;
+                    shade(dl, &path, color, i, if labelled { std::slice::from_ref(&room) } else { &[] });
+                    return;
+                }
                 if e.glow > 0.0 {
                     // The drop shadow's glow, as a soft halo around the edge.
                     for i in 0..10 {
@@ -104,20 +129,16 @@ impl Pie {
         }
         for i in 0..n {
             let (from, span) = angles[i];
-            if span < 0.32 || from + span > sweep {
+            let (x, y, outside) = share_place(i);
+            if (span < 0.32 && !outside) || span < 0.12 || from + span > sweep {
                 continue;
             }
-            let mid = from + span / 2.0;
-            let rad = if l.hole > 0.0 { (l.r + l.hole) / 2.0 } else { l.r * 0.64 };
-            let (x, y) = point(l.cx, l.cy, rad, mid);
-            let pct = if total > 0.0 { shares[i] / total * 100.0 } else { 0.0 };
-            let text = format!("{}%", pct_text(pct));
-            let st = Style::mono(800.0, 22.0);
-            let lh = line_metrics(Face::Mono, 22.0).normal;
+            let text = share_text(i);
             let w = width(&text, st);
+            let ink = if crate::look::board() { TEXT } else { BG };
             dl.group(|dl| {
                 dl.fade(value_emphasis(&ctx.focus, 0, i).opacity as f32);
-                dl.text(&text, st, x as f32 - w / 2.0, y as f32 - lh / 2.0 + baseline_in(Face::Mono, 22.0, lh), BG);
+                dl.text(&text, st, x as f32 - w / 2.0, y as f32 - lh / 2.0 + baseline_in(Face::Mono, 22.0, lh), ink);
             });
         }
         if l.hole > 0.0 {

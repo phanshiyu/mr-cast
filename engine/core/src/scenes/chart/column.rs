@@ -7,6 +7,7 @@ use super::layout::{
 use super::{ChartScene, Ctx, Vals, centred_text, hex_alpha, label_color, put_text, series_tone, tone_color};
 use crate::anim::{CLAMP, Spring, interpolate, spring};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit};
+use crate::chrome::marks::{hatch, shade};
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, Path, PathBuilder, Shadow, Stroke};
 use crate::steps::Emphasis;
@@ -327,23 +328,21 @@ impl Column {
                         style = style.shadow(ring).shadow(Shadow::new(0.0, 0.0, 36.0 * g, color));
                     }
                     dl.rect(bx, by, bw, bh, style);
-                    if let Some(path) = rrect(bx, by, bw, bh, radii) {
+                    let own = scene.stacked.then(|| super::layout::collapse(&format_value(shown[s][i], scene)));
+                    if crate::look::board() {
+                        let keep = own.as_deref().and_then(|t| segment_room(x as f32, bw, by, bh, t));
+                        if let Some(path) = rrect(bx, by, bw, bh, radii) {
+                            shade(dl, &path, color, s, keep.as_slice());
+                        }
+                    } else if let Some(path) = rrect(bx, by, bw, bh, radii) {
                         dl.path(path, Some(Paint::vertical(by, by + bh, color, hex_alpha(color, 0xaa))), None);
                     }
-                    if bh > 2.0 {
+                    if bh > 2.0 && !crate::look::board() {
                         let r = if top_of_stack { 10.0f32.min(bw / 2.0) } else { 3.0 };
                         dl.fill_rect(bx + r * 0.3, by, bw - r * 0.6, 1.0, Color::rgba8(255, 255, 255, 0.25));
                     }
-                    if scene.stacked {
-                        segment_value(
-                            dl,
-                            x as f32,
-                            layout.bar_w as f32,
-                            (base - h) as f32,
-                            h as f32,
-                            &super::layout::collapse(&format_value(shown[s][i], scene)),
-                            label,
-                        );
+                    if let Some(text) = &own {
+                        segment_value(dl, x as f32, layout.bar_w as f32, (base - h) as f32, h as f32, text, label);
                     }
                     if let Some(v) = labels.iter().find(|v| v.series == s && v.label == i) {
                         value_label(dl, v, if s == k - 1 { TEXT } else { Color::css("#b9c0d0") }, label);
@@ -394,7 +393,12 @@ impl Column {
                 pb.close();
                 let top = pts.iter().map(|p| p.1).fold(base, f32::min);
                 if let Some(path) = pb.finish() {
-                    dl.path(path, Some(Paint::vertical(top, base, tone.alpha(0.22), tone.alpha(0.0))), None);
+                    if crate::look::board() {
+                        // The line bounds it above, so the area needs no edge of its own.
+                        hatch(dl, &crate::rough::from_skia(&path), 24.0, s, tone.alpha(0.3), &[]);
+                    } else {
+                        dl.path(path, Some(Paint::vertical(top, base, tone.alpha(0.22), tone.alpha(0.0))), None);
+                    }
                 }
             }
             let mut pb = PathBuilder::new();
@@ -443,18 +447,33 @@ impl Column {
     }
 }
 
-/// A stacked segment's own value, inside it, when the segment is tall and wide enough to hold it.
-fn segment_value(dl: &mut DisplayList, x: f32, w: f32, top: f32, h: f32, text: &str, appear: f64) {
-    let size = 17.0f32;
+const SEGMENT_FONT: f32 = 17.0;
+
+/// Where a stacked segment's value goes, when the segment is tall and wide enough to hold it: the shading keeps out.
+fn segment_room(x: f32, w: f32, top: f32, h: f32, text: &str) -> Option<kurbo::Rect> {
+    let size = SEGMENT_FONT;
     if h < size * 1.9 || text.chars().count() as f32 * size * 0.62 + 12.0 > w {
+        return None;
+    }
+    let tw = width(text, Style::mono(700.0, size));
+    let (cx, cy) = (f64::from(x + w / 2.0), f64::from(top + h / 2.0));
+    let (half_w, half_h) = (f64::from(tw) / 2.0 + 5.0, f64::from(size) * 0.7);
+    Some(kurbo::Rect::new(cx - half_w, cy - half_h, cx + half_w, cy + half_h))
+}
+
+/// A stacked segment's own value, inside it.
+fn segment_value(dl: &mut DisplayList, x: f32, w: f32, top: f32, h: f32, text: &str, appear: f64) {
+    let size = SEGMENT_FONT;
+    if segment_room(x, w, top, h, text).is_none() {
         return;
     }
+    let ink = if crate::look::board() { TEXT } else { BG };
     dl.group(|dl| {
         dl.fade(appear as f32 * 0.9);
         let st = Style::mono(700.0, size);
         let lh = line_metrics(Face::Mono, size).normal;
         let tw = width(text, st);
-        dl.text(text, st, x + (w - tw) / 2.0, top + (h - lh) / 2.0 + baseline_in(Face::Mono, size, lh), BG);
+        dl.text(text, st, x + (w - tw) / 2.0, top + (h - lh) / 2.0 + baseline_in(Face::Mono, size, lh), ink);
     });
 }
 

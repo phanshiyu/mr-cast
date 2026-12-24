@@ -7,6 +7,7 @@ use crate::arrays::{self, array_rows, cell_key, marker_row, row_key};
 use crate::camera::Camera;
 use crate::chrome::callout::{HeaderCallout, header_box};
 use crate::chrome::fittext::{LineHeight, TextOpts, draw_fit, fit_height};
+use crate::chrome::marks::hatch;
 use crate::chrome::shell::Shell;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, PathBuilder, Shadow, Stroke};
@@ -661,6 +662,23 @@ impl ArrayView {
             dl.translate(0.0, ((1.0 - pop) * 22.0) as f32);
             dl.scale_about((1.0 + 0.015 * glow) as f32, cx, cy);
             let bg = if empty { Color::rgba8(255, 255, 255, 0.025) } else { RAISED };
+            if l.hex && crate::look::board() {
+                // Shaded with the pen, as a chart's bar is, its value left clear.
+                let shade = all.iter().filter(|f| f.amount > 0.0).max_by(|a, b| a.amount.total_cmp(&b.amount));
+                dl.path(hexagon(x, y, w, h), Some(Paint::from(bg)), None);
+                if let Some(f) = shade {
+                    let room = (!now.is_empty()).then(|| {
+                        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+                        kurbo::Rect::new(cx - w * 0.3, cy - 20.0, cx + w * 0.3, cy + 20.0)
+                    });
+                    let color = f.color.alpha(0.75 * f.amount.min(1.0) as f32);
+                    let outline = crate::rough::from_skia(&hexagon(x, y, w, h));
+                    hatch(dl, &outline, 12.0, 0, color, room.as_slice());
+                }
+                dl.path(hexagon(x, y, w, h), None, Some(Stroke::solid(edge, if glow > 0.0 { 3.0 } else { 2.0 })));
+                values(dl, (x, y, w, h));
+                return;
+            }
             if l.hex {
                 let drop = if glow > 0.0 {
                     Some((14.0 * glow, ACCENT))
