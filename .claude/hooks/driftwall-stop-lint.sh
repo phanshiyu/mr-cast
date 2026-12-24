@@ -5,6 +5,8 @@ if printf '%s' "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*t
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 # why: a project that pins driftwall as an npm devDependency has it here, not on the global PATH.
 PATH="$PWD/node_modules/.bin:$PATH"
+# why: the launcher downloads its binary unchecked when it has none, so put the checked one there first.
+if [ -f scripts/driftwall-binary.mjs ] && [ -d node_modules/driftwall ]; then node scripts/driftwall-binary.mjs >&2 || exit 0; fi
 contract="${DRIFTWALL_CONTRACT:-}"
 if [ -z "$contract" ]; then
   for candidate in architecture.mmd docs/architecture.mmd; do

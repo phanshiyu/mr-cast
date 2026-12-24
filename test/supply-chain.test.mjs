@@ -58,3 +58,47 @@ test('a security fix opens at once, takes the lowest fixed version, and no limit
   assert.equal(renovate.toolSettings.minimumReleaseAgeExcludeSecurityUpdates, true);
   assert.equal(renovate.prConcurrentLimit, 0);
 });
+
+const actionFiles = () =>
+  ['.github/workflows', '.github/actions'].flatMap((dir) =>
+    fs
+      .readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true })
+      .filter((file) => file.endsWith('.yml'))
+      .map((file) => `${dir}/${file}`),
+  );
+
+test('every action is pinned by its full commit, and nothing downloaded is piped into a shell', () => {
+  for (const file of actionFiles()) {
+    const text = read(file);
+    for (const [, used] of text.matchAll(/^\s*(?:- )?uses: (\S+)/gm)) {
+      if (!used.startsWith('./')) assert.match(used, /@[0-9a-f]{40}$/, `${file}: ${used}`);
+    }
+    assert.doesNotMatch(text, /(curl|wget)\b.*\|\s*(sudo\s+)?(ba|z)?sh\b/, file);
+  }
+});
+
+test('no dependency may run a script when it is installed', () => {
+  for (const [name, allowed] of Object.entries(workspace.allowBuilds)) assert.equal(allowed, false, name);
+  for (const key of ['onlyBuiltDependencies', 'neverBuiltDependencies']) assert.equal(workspace[key], undefined, key);
+});
+
+test('rustup comes from one release and is checked by sha256 before it runs', () => {
+  const rust = read('.github/actions/rust/action.yml');
+  assert.match(rust, /RUSTUP_VERSION: '\d+\.\d+\.\d+'/);
+  assert.match(rust, /static\.rust-lang\.org\/rustup\/archive\/\$RUSTUP_VERSION\//);
+  assert.equal([...rust.matchAll(/sha=[0-9a-f]{64}\b/g)].length, 5);
+  assert.ok(rust.indexOf('sha256sum -c') < rust.indexOf('"./rustup-init$exe" -y'));
+  assert.match(rust, /rustup toolchain install --no-self-update/);
+});
+
+test('driftwall comes from a release checked by sha256, never from its own postinstall', () => {
+  const { scripts, devDependencies } = JSON.parse(read('package.json'));
+  for (const name of ['arch', 'arch:update']) assert.match(scripts[name], /^node scripts\/driftwall-binary\.mjs && /);
+  assert.equal(workspace.allowBuilds.driftwall, false);
+  const script = read('scripts/driftwall-binary.mjs');
+  assert.ok(script.includes(`const VERSION = '${devDependencies.driftwall}';`));
+  assert.ok(script.indexOf('sha256(archive) !== expected') < script.indexOf("execFileSync('tar'"));
+  for (const hook of ['driftwall-session-start.sh', 'driftwall-stop-lint.sh']) {
+    assert.match(read(`.claude/hooks/${hook}`), /node scripts\/driftwall-binary\.mjs/);
+  }
+});

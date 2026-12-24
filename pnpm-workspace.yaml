@@ -16,5 +16,5 @@ strictDepBuilds: true
 allowBuilds:
   esbuild: false
   sharp: false
-  # Downloads the lint binary; scripts/verify-driftwall.mjs checks its sha256 before pnpm arch runs it.
-  driftwall: true
+  # Its postinstall downloads the lint binary unchecked; scripts/driftwall-binary.mjs does it by sha256 instead.
+  driftwall: false
