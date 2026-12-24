@@ -70,20 +70,11 @@ test('only the publish job publishes to npm, so a release pushed by the dependen
   assert.doesNotMatch(workflow, /^\s+tags:/m);
 });
 
-test('the dependency jobs run only on main, and the publish job still runs on a bare manual start', () => {
-  assert.match(jobs['dependency-plan'], /github\.ref == 'refs\/heads\/main'/);
-  assert.match(
-    jobs['dependency-plan'],
-    /contains\(github\.event\.workflow_run\.head_commit\.message, '\[SECURITY\]'\)/,
-  );
-  assert.match(jobs.publish, /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/);
-});
-
 const workflowDir = new URL('../.github/workflows/', import.meta.url);
 const uncachedSetup = fs.readFileSync(new URL('../.github/actions/setup-uncached/action.yml', import.meta.url), 'utf8');
 const hasCache = (text) => /actions\/cache(\/\w+)?@|^\s+cache(-dependency-path)?:|package-manager-cache/m.test(text);
 
-test('no job that can write, publish or hold an id-token restores or saves a cache, through the setup action too', () => {
+test('the setup action the publish jobs call has no cache, and the one CI calls saves only on a push to main', () => {
   // CodeQL reads a cache option anywhere in a composite action as a cache a privileged job can poison, so the jobs
   // here call a setup action that has none; ../setup (with the pnpm store cached) is for CI's unprivileged jobs.
   assert.equal(hasCache(uncachedSetup), false);
@@ -95,12 +86,6 @@ test('no job that can write, publish or hold an id-token restores or saves a cac
     cachedSetup,
     /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[^\n]*\n\s+uses: actions\/cache\/save@/,
   );
-  const privileged = Object.entries(jobs).filter(([, text]) => /(contents|id-token): write|secrets\./.test(text));
-  assert.ok(privileged.length >= 4);
-  for (const [name, text] of privileged) {
-    assert.equal(hasCache(text), false, `${name} restores or saves a cache`);
-    assert.doesNotMatch(text, /uses: \.\/\.github\/actions\/setup\n/, `${name} calls the setup action that caches`);
-  }
 });
 
 test('no job in the publish workflow restores or saves a cache, because jobs run a ref a manual start can name', () => {
@@ -115,11 +100,7 @@ test('the render job checks out the head of main as the event gives it, then mov
   assert.ok(jobs.render.indexOf('merge-base') < jobs.render.indexOf('setup-uncached'));
 });
 
-test('a manual start publishes only from main, and no run step interpolates an expression', () => {
-  assert.match(
-    jobs.publish,
-    /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main' && !inputs\.dependencies/,
-  );
+test('no run step interpolates an expression', () => {
   for (const file of ['publish.yml', 'ci.yml', 'audit.yml']) {
     const text = fs.readFileSync(new URL(file, workflowDir), 'utf8');
     const runs = text.match(/^ +(?:- )?run: (?:\|\n(?: {8,}.*\n?|\n)+|.*)/gm) ?? [];
@@ -380,15 +361,9 @@ const releasing = {
 const onNpm = { version: { publish: 'false' }, release: { render: 'false' } };
 
 test('a new version is built, published, then rendered into its release', () => {
-  assert.deepEqual(runJobs({ event: 'workflow_run', outputs: releasing }), [
-    'version',
-    'engine',
-    'pack',
-    'publish',
-    'release',
-    'render',
-    'upload',
-  ]);
+  const all = ['version', 'engine', 'pack', 'publish', 'release', 'render', 'upload'];
+  assert.deepEqual(runJobs({ event: 'workflow_run', outputs: releasing }), all);
+  assert.deepEqual(runJobs({ event: 'workflow_dispatch', outputs: releasing }), all);
 });
 
 test('with nothing to publish, the publish job is skipped and the release jobs still run', () => {

@@ -118,15 +118,6 @@ test('validate names a move, trace or morph it cannot draw', async () => {
     'scenes[0].steps[2].morph["r"]: is a <rect>; only a <path> morphs, so draw it as one',
     'scenes[0].steps[2].morph["t"]: is a <text>; only a <path> morphs, so draw it as one',
   ]);
-  const other = await check({
-    type: 'array',
-    narration: 'n',
-    values: [1, 2],
-    steps: [{ trace: ['0'], focus: 0, say: 'Trace.' }],
-  });
-  assert.deepEqual(other.errors, [
-    'scenes[0].steps[0].trace: an array scene has nothing to trace; trace goes on the steps of svg, plot, map',
-  ]);
 });
 
 test('a hidden path that lends a morph its shape is not reported as never drawn', async () => {

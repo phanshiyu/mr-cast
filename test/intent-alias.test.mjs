@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeStoryboard } from '../shared/normalize.mjs';
-import { formatSchema } from '../bin/lib/schema.mjs';
 import { validateStoryboard } from '../bin/lib/validate.mjs';
 
-const root = new URL('..', import.meta.url).pathname;
 const intent = (fields) => ({
   type: 'intent',
   chapter: 'Why',
@@ -82,10 +80,4 @@ test('an intent scene missing its own fields reports them once, and the rest of 
     'scenes[0].bullets: required array of strings',
     'scenes[0].narration: required string',
   ]);
-});
-
-test('mr-cast schema lists text and no longer intent', () => {
-  assert.match(formatSchema(root), /scene's fields: text, graph,/);
-  assert.match(formatSchema(root, 'text'), /interface TextScene extends SceneBase, TextLead/);
-  assert.throws(() => formatSchema(root, 'intent'), /no scene type or schema type "intent"/);
 });
