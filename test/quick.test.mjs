@@ -25,7 +25,8 @@ const flowchart = (overrides = {}) => ({
   ...overrides,
 });
 
-const check = (scenes) => validateStoryboard({ title: 'How the limiter decides', scenes }, {}, { mode: 'explain' });
+const check = (scenes) =>
+  validateStoryboard({ title: 'How the limiter decides', scenes }, {}, { mode: 'explain', quick: true });
 
 test('a quick video gets every correctness and text-fit check', async () => {
   const broken = flowchart({ edges: [{ from: 'count', to: 'missing' }] });
