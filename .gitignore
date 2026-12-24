@@ -6,3 +6,5 @@ decisions.tsv
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
+# Written by scripts/shrinkwrap.mjs when the package is packed.
+npm-shrinkwrap.json

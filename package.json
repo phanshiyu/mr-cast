@@ -52,7 +52,8 @@
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "npm-shrinkwrap.json"
   ],
   "scripts": {
     "dev": "vite",
@@ -69,7 +70,7 @@
     "demo": "bash scripts/demo.sh",
     "install-skill": "node bin/mr-cast.mjs install-skill",
     "test": "node --test \"test/*.test.mjs\"",
-    "prepack": "pnpm run typecheck && pnpm run build",
+    "prepack": "pnpm run typecheck && pnpm run build && node scripts/shrinkwrap.mjs",
     "validate:examples": "node scripts/validate-examples.mjs"
   },
   "engines": {
@@ -77,12 +78,12 @@
   },
   "dependencies": {
     "d3-geo": "3.1.2",
-    "dompurify": "^3.5.1",
-    "lucide-react": "^1.57.0",
+    "dompurify": "3.5.1",
+    "lucide-react": "1.94.0",
     "mermaid": "12.4.1",
-    "prism-react-renderer": "^2.4.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "prism-react-renderer": "2.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

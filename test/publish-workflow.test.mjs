@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8');
 /** Each job's text, by name: the lines from "  name:" under jobs to the next job. */
@@ -168,6 +169,12 @@ function gate({
     .replace(/^ {10}/gm, '');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-cast-gate-')));
   try {
+    // Above the repository, so git does not see it: the scripts import what the job installs.
+    fs.symlinkSync(
+      fileURLToPath(new URL('../node_modules', import.meta.url)),
+      path.join(dir, 'node_modules'),
+      'junction',
+    );
     const repo = path.join(dir, 'repo');
     fs.mkdirSync(path.join(repo, 'scripts', 'lib'), { recursive: true });
     for (const file of [

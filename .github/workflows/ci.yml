@@ -374,7 +374,9 @@ jobs:
           mkdir -p engine/bin/linux-x64
           cp engine/target/release/mr-cast-engine engine/bin/linux-x64/
       - run: chmod 755 engine/bin/linux-x64/mr-cast-engine
-      # prepack (typecheck and build) is skipped: the typecheck job runs the typecheck and the build job built dist.
+      # prepack (typecheck, build and shrinkwrap) is skipped: the typecheck job runs the typecheck, the build job built
+      # dist, and the shrinkwrap is written here.
+      - run: node scripts/shrinkwrap.mjs
       - run: pnpm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
       - name: The package holds the engine and the player's wasm, and no Rust sources or build output
         run: |
@@ -384,8 +386,10 @@ jobs:
           grep -qx 'package/dist/cli/highlight.mjs' "$RUNNER_TEMP/files.txt"
           grep -qx 'package/dist/cli/report.mjs' "$RUNNER_TEMP/files.txt"
           ! grep -E '^package/engine/(target|core|cli|wasm)/' "$RUNNER_TEMP/files.txt"
-      - name: Install the tarball with npm
-        run: npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/pack/*.tgz
+      # The way a user installs it: npm reads the shrinkwrap only from a registry, so the check serves the tarball as one.
+      # It fails unless every installed package is the version pnpm-lock.yaml holds, which the audit job has audited.
+      - name: Install from a registry, and check it got the locked versions
+        run: node scripts/check-shrinkwrap-install.mjs "$RUNNER_TEMP"/pack/*.tgz "$RUNNER_TEMP/prefix"
       - name: Run the installed CLI
         env:
           CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
@@ -402,16 +406,6 @@ jobs:
           test "$(find "$RUNNER_TEMP/stills" -name '*.png' -size +10k | wc -l)" -eq 2
           "$MRC" render --no-voice --dir "$RUNNER_TEMP/gallery" --out "$RUNNER_TEMP/gallery.mp4"
           test -s "$RUNNER_TEMP/gallery.mp4"
-      # The installed tree is what npm resolves from the dependencies in package.json, so the base's tree is the same
-      # install made from the base's package.json. Only advisories the base does not have fail (ADR 40).
-      - name: Audit the installed dependency tree against the base
-        run: |
-          mkdir -p "$RUNNER_TEMP/consumer" "$RUNNER_TEMP/consumer-base"
-          (cd "$RUNNER_TEMP/consumer" && npm init -y > /dev/null && npm install "$RUNNER_TEMP"/pack/*.tgz && { npm audit --json > "$RUNNER_TEMP/npm-audit-head.json" || true; })
-          git fetch --depth=1 origin "$BASE_SHA"
-          git show FETCH_HEAD:package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify({ name: "consumer", version: "1.0.0", private: true, dependencies: p.dependencies }))' > "$RUNNER_TEMP/consumer-base/package.json"
-          (cd "$RUNNER_TEMP/consumer-base" && npm install --package-lock-only --ignore-scripts && { npm audit --json > "$RUNNER_TEMP/npm-audit-base.json" || true; })
-          node scripts/audit-new.mjs "$RUNNER_TEMP/npm-audit-head.json" "$RUNNER_TEMP/npm-audit-base.json"
 
   ci-ok:
     name: ci-ok

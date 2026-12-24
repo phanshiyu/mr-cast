@@ -235,6 +235,8 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
+      # scripts/dependency-release.mjs reads the lock file with a YAML parser.
+      - uses: ./.github/actions/setup-uncached
       - name: Decide whether a release is due
         id: gate
         env:

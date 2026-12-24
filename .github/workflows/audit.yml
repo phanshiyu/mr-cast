@@ -38,13 +38,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      # scripts/shrinkwrap.mjs reads the lock file with a YAML parser.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Audit the lock file and the tree an npm user gets
         id: audit
         run: |
           pnpm audit --json > "$RUNNER_TEMP/pnpm.json" || true
+          # The tree npm installs for a user is the shrinkwrap the package ships (docs/adr/0056-supply-chain-rules.md).
+          node scripts/shrinkwrap.mjs
           mkdir -p "$RUNNER_TEMP/consumer"
-          node -e 'const p = require("./package.json"); console.log(JSON.stringify({ name: "consumer", version: "1.0.0", private: true, dependencies: p.dependencies }))' > "$RUNNER_TEMP/consumer/package.json"
-          (cd "$RUNNER_TEMP/consumer" && npm install --package-lock-only --ignore-scripts && { npm audit --json > "$RUNNER_TEMP/npm.json" || true; })
+          mv npm-shrinkwrap.json "$RUNNER_TEMP/consumer/"
+          node -e 'const p = require("./package.json"); console.log(JSON.stringify({ name: p.name, version: p.version, dependencies: p.dependencies }))' > "$RUNNER_TEMP/consumer/package.json"
+          (cd "$RUNNER_TEMP/consumer" && { npm audit --json > "$RUNNER_TEMP/npm.json" || true; })
           # audit-new.mjs exits 1 for advisories and 2 when an audit did not run; the larger code wins.
           pnpm_status=0; npm_status=0
           node scripts/audit-new.mjs "$RUNNER_TEMP/pnpm.json" --plain > "$RUNNER_TEMP/pnpm.md" || pnpm_status=$?
@@ -53,7 +58,7 @@ jobs:
             echo "Found by the audit of main at ${GITHUB_SHA} ([run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}))."
             printf '\npnpm audit, from pnpm-lock.yaml:\n\n'
             cat "$RUNNER_TEMP/pnpm.md"
-            printf '\nnpm audit, from the dependencies an npm user installs:\n\n'
+            printf '\nnpm audit, from the shrinkwrap an npm user installs:\n\n'
             cat "$RUNNER_TEMP/npm.md"
           } > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
