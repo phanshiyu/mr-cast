@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.35.1
+
+**Security updates.** Update if you use mr-cast.
+- tract, the library that runs the tiny-voca voice, moves to 0.23.12, which fixes five security advisories published on 21 December. They need a tampered voice model, and mr-cast only loads the one it has checked by hash.
+- Four Rust crates whose versions had been withdrawn are replaced, and the npm packages that ship with mr-cast are up to date.
+
+**`npm install` gets the versions we tested.** The package now carries the exact version of everything it depends on. Before, a new install could pick up a release published minutes earlier. pnpm and yarn follow this only for direct dependencies.
+
+**esbuild is no longer installed with mr-cast.** What it built on your machine is now built before the package ships.
+
 ## 0.35.0
 
 **A second voice: Chatterbox Turbo.** `--voice chatterbox:demo` speaks with Resemble AI's Chatterbox Turbo, in the voice of its demo. It sounds much more natural than tiny-voca, which stays the default.
