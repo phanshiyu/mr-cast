@@ -2,6 +2,7 @@
 // users install. A change to one of these is a change to the rule, so it starts in the ADR.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { parse } from 'yaml';
 
@@ -185,4 +186,49 @@ test('deny.toml holds only what these rules name, so no other form of exception 
     lines.slice(lines.indexOf('ignore = [') + 1, lines.indexOf(']')),
     lines.filter((line) => ignored.test(line)),
   );
+});
+
+test('a pull request shows its dependency changes, and only a job that runs no repository code can write', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const block = (name, next) => ci.slice(ci.indexOf(`\n  ${name}:\n`), ci.indexOf(`\n  ${next}:\n`));
+  const reporting = block('dependencies', 'dependency-comment');
+  assert.match(reporting, /node scripts\/dependency-report\.mjs base \. /);
+  assert.doesNotMatch(reporting, /: write$/m);
+  const comment = block('dependency-comment', 'render');
+  assert.doesNotMatch(comment, /actions\/checkout@|uses: \.\/|\b(node|pnpm|npm|cargo)\b/);
+  assert.equal(ci.match(/: write$/gm).length, 1);
+  // It runs only when the report was written, and is told by an output what the report says.
+  assert.match(comment, /needs\.dependencies\.outputs\.changed != ''/);
+  assert.doesNotMatch(comment, /\bgrep\b/);
+  assert.match(reporting, /pnpm install --frozen-lockfile --ignore-scripts/);
+  assert.match(comment, /^ {6}pull-requests: write$/m);
+  assert.match(ci, /needs: \[[^\]]*\bdependencies\b[^\]]*\]/);
+});
+
+test('every accepted dependency exception says why', () => {
+  const exceptions = JSON.parse(read('.github/dependency-exceptions.json'));
+  assert.deepEqual(Object.keys(exceptions).sort(), ['lost-provenance', 'new-build-script']);
+  for (const entries of Object.values(exceptions)) {
+    for (const [id, reason] of Object.entries(entries)) {
+      assert.match(id, /^(npm|cargo):.+@\d+\.\d+\.\d+/);
+      assert.ok(reason.length > 20, id);
+    }
+  }
+});
+
+test('ci-ok needs every job that checks something, and passes a skipped one only where it is named', () => {
+  const { jobs } = parse(read('.github/workflows/ci.yml'));
+  const { needs, steps } = jobs['ci-ok'];
+  const checking = Object.keys(jobs).filter((name) => !['ci-ok', 'dependency-comment'].includes(name));
+  assert.deepEqual([...needs].sort(), checking.sort());
+  const passes = (results) =>
+    spawnSync('bash', ['-e', '-c', steps[0].run], { env: { PATH: process.env.PATH, RESULTS: JSON.stringify(results) } })
+      .status === 0;
+  const all = Object.fromEntries(needs.map((job) => [job, { result: 'success' }]));
+  assert.ok(passes(all));
+  const skippable = ['rust', 'engine-platforms', 'dependencies'];
+  for (const job of needs) {
+    assert.equal(passes({ ...all, [job]: { result: 'skipped' } }), skippable.includes(job), `${job} skipped`);
+    assert.equal(passes({ ...all, [job]: { result: 'failure' } }), false, `${job} failed`);
+  }
 });

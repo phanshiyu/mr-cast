@@ -303,6 +303,86 @@ jobs:
           audit . "$RUNNER_TEMP/deny-head.json"
           node scripts/audit-new.mjs "$RUNNER_TEMP/deny-head.json" "$RUNNER_TEMP/deny-base.json"
 
+  # What the change does to the dependencies: added, removed and updated, with new install or build scripts and lost
+  # provenance, which fail the job (docs/adr/0056-supply-chain-rules.md). The report goes to the job summary and, in the
+  # next job, to a comment on the pull request.
+  dependencies:
+    name: Dependency changes
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    # Set once the report is written: whether it lists a change. The comment job runs only then.
+    outputs:
+      changed: ${{ steps.report.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: base
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The report reads the lock file with a YAML parser. With scripts ignored, a dependency this change adds with an
+      # install script is reported here instead of failing the install.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # cargo metadata says which crates run code at build time. It is only asked when a crate changed.
+      - uses: ./.github/actions/rust
+        if: needs.changes.outputs.rust == 'true'
+      - name: Report what changes in the dependencies
+        id: report
+        run: |
+          status=0
+          node scripts/dependency-report.mjs base . "$RUNNER_TEMP/report.md" || status=$?
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dependency-report
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Posts that report on the pull request, as one comment it keeps up to date. It holds the only write access in this
+  # workflow, so it checks nothing out and runs nothing from the repository. A fork's token cannot write, so a fork's
+  # pull request has the job summary only.
+  dependency-comment:
+    name: Comment the dependency changes
+    needs: dependencies
+    if: >-
+      !cancelled() && needs.dependencies.outputs.changed != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dependency-report
+          path: ${{ runner.temp }}/report
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ needs.dependencies.outputs.changed }}
+        run: |
+          report="$RUNNER_TEMP/report/report.md"
+          # A pull request that changes no dependency gets no comment; one that stops changing them has its comment updated.
+          if [ "$CHANGED" != true ]; then
+            gh pr comment "$PR" --edit-last --body-file "$report" || true
+          else
+            gh pr comment "$PR" --edit-last --create-if-none --body-file "$report"
+          fi
+
   render:
     name: Render, voice and player smoke (Node ${{ matrix.node }})
     needs: [build, engine]
@@ -430,14 +510,15 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, typecheck, build, engine, rust, engine-platforms, test, validate, audit, render, package]
+    needs: [changes, typecheck, build, engine, rust, engine-platforms, test, validate, audit, dependencies, render, package]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      # The two Rust jobs are skipped when a pull request touches nothing Rust depends on; any other job must succeed.
+      # The two Rust jobs are skipped when a pull request touches nothing Rust depends on, and the dependency report when
+      # there is no pull request; any other job must succeed.
       - name: Every job passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS"
-          node -e 'const r = JSON.parse(process.env.RESULTS); const skippable = ["rust", "engine-platforms"]; process.exit(Object.entries(r).every(([job, { result }]) => result === "success" || (result === "skipped" && skippable.includes(job))) ? 0 : 1)'
+          node -e 'const r = JSON.parse(process.env.RESULTS); const skippable = ["rust", "engine-platforms", "dependencies"]; process.exit(Object.entries(r).every(([job, { result }]) => result === "success" || (result === "skipped" && skippable.includes(job))) ? 0 : 1)'

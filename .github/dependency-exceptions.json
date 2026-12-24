@@ -1,0 +1,7 @@
+{
+  "new-build-script": {
+    "cargo:cpufeatures@0.3.2": "Its build.rs runs rustc --print target-features and writes a macro file into OUT_DIR. RustCrypto publishes it by trusted publishing from RustCrypto/utils.",
+    "cargo:walkdir@3.1.1": "Its build.rs compiles one C file on DragonFly BSD only and does nothing elsewhere. BurntSushi publishes it by trusted publishing; tract-nnef 0.23.12, a security fix, needs it."
+  },
+  "lost-provenance": {}
+}

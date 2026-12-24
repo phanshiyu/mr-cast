@@ -23,3 +23,6 @@ export const markdown = (text) =>
   oneLine(text)
     .replace(/[\\`*_[\]()<>#|~&]/g, '\\$&')
     .replace(/[@#]|:(?=\/\/)|www(?=\.)/gi, `$&${GAP}`);
+
+/** Text as a code span, which a table may hold: nothing in it ends the span or the cell. */
+export const code = (text) => `\`${oneLine(text).replaceAll('`', "'").replaceAll('|', '\\|')}\``;
