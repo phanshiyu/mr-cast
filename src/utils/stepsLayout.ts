@@ -14,7 +14,7 @@ const OUTCOME_GAP = 8;
 const FONT_MAX = 26;
 const FONT_MIN = 17;
 
-export interface StepNodeLayout {
+interface StepNodeLayout {
   top: number;
   height: number;
   label: Fit;

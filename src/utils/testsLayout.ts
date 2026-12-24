@@ -27,7 +27,7 @@ const FOOT_GAP = 14;
 const NAME_LINES = 2;
 const HEAD_SLOT = { ...SLOTS.tableHeader, size: 17 };
 
-export interface Box {
+interface Box {
   x: number;
   y: number;
   w: number;
@@ -35,9 +35,9 @@ export interface Box {
 }
 
 /** The word at the right of a cell. */
-export type CellTag = 'NEW' | 'CHANGED' | 'unchecked' | 'REMOVED' | null;
+type CellTag = 'NEW' | 'CHANGED' | 'unchecked' | 'REMOVED' | null;
 
-export interface PlacedCell extends Box {
+interface PlacedCell extends Box {
   cell: MatrixCell;
   /** The value with a tick when a test checks it; null for a cell no situation promises. */
   value: Fit | null;
@@ -45,7 +45,7 @@ export interface PlacedCell extends Box {
   tag: CellTag;
 }
 
-export interface PlacedRow extends Box {
+interface PlacedRow extends Box {
   row: MatrixRow;
   when: Fit;
   /** How many live tests check the row, drawn at the right of its header. */
@@ -57,7 +57,7 @@ export interface PlacedRow extends Box {
   names: { fit: Fit; removed: boolean }[];
 }
 
-export interface TestsLayout {
+interface TestsLayout {
   matrix: TestsMatrix;
   font: number;
   tagFont: number;

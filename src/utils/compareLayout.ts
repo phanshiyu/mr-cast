@@ -31,9 +31,9 @@ const BOTTOM_PAD = 14;
 const MAX_FONT = 30;
 const MIN_FONT = 18;
 
-export type Taken = 'chosen' | 'notTaken';
+type Taken = 'chosen' | 'notTaken';
 
-export type PlacedCompareCell = (
+type PlacedCompareCell = (
   | { kind: 'text'; text: Fit }
   | {
       kind: 'code';
@@ -58,7 +58,7 @@ export type PlacedCompareCell = (
   h: number;
 };
 
-export interface PlacedCompareRow {
+interface PlacedCompareRow {
   row: CompareRow;
   index: number;
   same: boolean;
@@ -68,7 +68,7 @@ export interface PlacedCompareRow {
   h: number;
 }
 
-export interface CompareSidePlaced {
+interface CompareSidePlaced {
   x: number;
   w: number;
   title: Fit;
@@ -77,7 +77,7 @@ export interface CompareSidePlaced {
   taken: Taken | null;
 }
 
-export interface CompareLayout {
+interface CompareLayout {
   width: number;
   height: number;
   font: number;

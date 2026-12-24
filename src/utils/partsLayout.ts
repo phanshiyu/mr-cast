@@ -24,14 +24,14 @@ const LISTED: Record<PartWeight, number> = { core: 3, support: 3, routine: 2 };
 /** The name's largest size by weight: the part that matters is the largest. */
 const NAME_SIZE: Record<PartWeight, number> = { core: 30, support: 27, routine: 24 };
 
-export interface PlacedFile {
+interface PlacedFile {
   file: ShownFile;
   name: Fit;
   /** Top of its row, from the card's top. */
   y: number;
 }
 
-export interface PlacedCard {
+interface PlacedCard {
   part: ScenePart;
   x: number;
   y: number;
@@ -55,7 +55,7 @@ export interface PlacedCard {
   room: Fit;
 }
 
-export interface PartLink {
+interface PartLink {
   from: number;
   to: number;
   /** An SVG path from the earlier card to the later one. */
@@ -64,7 +64,7 @@ export interface PartLink {
   head: string;
 }
 
-export interface PartsLayout {
+interface PartsLayout {
   cards: PlacedCard[];
   links: PartLink[];
   /** The map's size in layout units, cards and gaps. */

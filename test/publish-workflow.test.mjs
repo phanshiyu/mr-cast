@@ -4,8 +4,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 
-const workflow = fs.readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8');
+// Without its comments, since a commented-out line runs nothing.
+const workflow = fs
+  .readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8')
+  .replace(/(^|[ \t])#.*$/gm, '$1');
 /** Each job's text, by name: the lines from "  name:" under jobs to the next job. */
 const jobs = Object.fromEntries(
   workflow
@@ -154,8 +159,15 @@ snapshots:
  * The plan job's gate, run in a throwaway repository whose tag v1.0.0 holds foo 1.0.0 and eslint 9.0.0, with a `gh` that
  * says whether CI passed and an `npm` that says whether the next version is already on npm.
  */
+const cargoLock = (serde) => `[[package]]
+name = "serde"
+version = "${serde}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+`;
+
 function gate({
   foo = '1.0.0',
+  serde = '1.0.0',
   eslint = '9.0.0',
   subject = 'Update dependency',
   version = '1.0.0',
@@ -168,12 +180,19 @@ function gate({
     .replace(/^ {10}/gm, '');
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-cast-gate-')));
   try {
+    // Above the repository, so git does not see it: the scripts import what the job installs.
+    fs.symlinkSync(
+      fileURLToPath(new URL('../node_modules', import.meta.url)),
+      path.join(dir, 'node_modules'),
+      'junction',
+    );
     const repo = path.join(dir, 'repo');
     fs.mkdirSync(path.join(repo, 'scripts', 'lib'), { recursive: true });
     for (const file of [
       'scripts/dependency-release.mjs',
       'scripts/lib/dependency-release.mjs',
       'scripts/lib/pnpm-lock.mjs',
+      'scripts/lib/cargo-lock.mjs',
     ]) {
       fs.copyFileSync(new URL(`../${file}`, import.meta.url), path.join(repo, file));
     }
@@ -188,12 +207,15 @@ function gate({
     git('config', 'user.name', 'a');
     fs.writeFileSync(path.join(repo, 'package.json'), manifest('1.0.0'));
     fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), lockFile('1.0.0', '9.0.0'));
+    fs.mkdirSync(path.join(repo, 'engine'));
+    fs.writeFileSync(path.join(repo, 'engine', 'Cargo.lock'), cargoLock('1.0.0'));
     git('add', '.');
     git('commit', '-q', '-m', 'Release 1.0.0');
     git('tag', 'v1.0.0');
     if (!tagHead) {
       fs.writeFileSync(path.join(repo, 'package.json'), manifest(version));
       fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), lockFile(foo, eslint));
+      fs.writeFileSync(path.join(repo, 'engine', 'Cargo.lock'), cargoLock(serde));
       git('commit', '-q', '--allow-empty', '-am', subject);
     }
     const bin = path.join(dir, 'bin');
@@ -217,6 +239,10 @@ function gate({
 test('a shipped package that moved since the tag makes a release from the head commit', () => {
   const { output, head } = gate({ foo: '1.0.1' });
   assert.ok(output.includes('release=true') && output.includes('version=1.0.1') && output.includes(`base=${head}`));
+});
+
+test('a crate that moved since the tag makes a release, since the engine is built from it', () => {
+  assert.ok(gate({ serde: '1.0.1' }).output.includes('release=true'));
 });
 
 test('no release when nothing that ships changed, however much else did', () => {
@@ -291,4 +317,147 @@ test('a publish run renders the release when it published the version, was start
     output: 'render=false',
     created: false,
   });
+});
+
+const parsed = parse(workflow);
+
+/** GitHub's `if` of one job, with its status functions, evaluated against `context`. */
+function holds(condition, context) {
+  const script = condition.replace(/needs\.([\w-]+)/g, "needs['$1']");
+  const names = Object.keys(context);
+  return Boolean(new Function(...names, `return (${script});`)(...names.map((name) => context[name])));
+}
+
+/**
+ * Which jobs a run of publish.yml runs. A job with no status function in its `if` is skipped when any job before it,
+ * however far back, was skipped or failed, as GitHub does. `outputs` are what each job that runs sets, and a job named
+ * in `failing` runs and fails.
+ */
+function runJobs({ event, message = '', dependencies = false, outputs = {}, failing = [] }) {
+  const results = {};
+  const ancestors = (name) => [parsed.jobs[name].needs ?? []].flat().flatMap((need) => [need, ...ancestors(need)]);
+  const visit = (name) => {
+    if (results[name]) return results[name];
+    const job = parsed.jobs[name];
+    const needs = [job.needs ?? []].flat();
+    for (const need of needs) visit(need);
+    const condition = String(job.if ?? 'success()');
+    const context = {
+      github: {
+        event_name: event,
+        ref: 'refs/heads/main',
+        event: {
+          workflow_run:
+            event === 'workflow_run' ? { conclusion: 'success', event: 'push', head_commit: { message } } : {},
+        },
+      },
+      inputs: { dependencies },
+      needs: Object.fromEntries(
+        needs.map((need) => [
+          need,
+          { result: results[need], outputs: results[need] === 'success' ? (outputs[need] ?? {}) : {} },
+        ]),
+      ),
+      success: () => ancestors(name).every((need) => results[need] === 'success'),
+      cancelled: () => false,
+      always: () => true,
+      contains: (text, part) => String(text ?? '').includes(part),
+    };
+    const statusChecked = /\b(success|failure|always|cancelled)\(\)/.test(condition);
+    const runs = holds(condition, context) && (statusChecked || context.success());
+    results[name] = !runs ? 'skipped' : failing.includes(name) ? 'failure' : 'success';
+    return results[name];
+  };
+  for (const name of Object.keys(parsed.jobs)) visit(name);
+  return Object.keys(parsed.jobs).filter((name) => results[name] !== 'skipped');
+}
+
+const releasing = {
+  version: { publish: 'true' },
+  publish: { published: 'true' },
+  release: { render: 'true' },
+};
+const onNpm = { version: { publish: 'false' }, release: { render: 'false' } };
+
+test('a new version is built, published, then rendered into its release', () => {
+  assert.deepEqual(runJobs({ event: 'workflow_run', outputs: releasing }), [
+    'version',
+    'engine',
+    'pack',
+    'publish',
+    'release',
+    'render',
+    'upload',
+  ]);
+});
+
+test('with nothing to publish, the publish job is skipped and the release jobs still run', () => {
+  assert.deepEqual(runJobs({ event: 'workflow_run', outputs: onNpm }), ['version', 'release']);
+  // A release left a draft, or a manual start: its videos are rendered and attached.
+  const draft = { ...onNpm, release: { render: 'true' } };
+  assert.deepEqual(runJobs({ event: 'workflow_dispatch', outputs: draft }), ['version', 'release', 'render', 'upload']);
+});
+
+test('nothing is published or released when a build fails', () => {
+  for (const job of ['engine', 'pack', 'publish']) {
+    const ran = runJobs({ event: 'workflow_run', outputs: releasing, failing: [job] });
+    assert.equal(ran.at(-1), job);
+  }
+});
+
+test('a schedule or a security merge plans a dependency release, and never takes the publish queue', () => {
+  const due = { 'dependency-plan': { release: 'true' } };
+  assert.deepEqual(runJobs({ event: 'schedule', outputs: due }), ['dependency-plan', 'dependency-push']);
+  assert.deepEqual(runJobs({ event: 'workflow_run', message: 'Update x [SECURITY]', outputs: { ...onNpm, ...due } }), [
+    'version',
+    'dependency-plan',
+    'dependency-push',
+    'release',
+  ]);
+  // GitHub keeps one waiting job per group, and drops it for a newer one: only real publishes share the publish group.
+  const groups = Object.entries(parsed.jobs).map(([name, job]) => [name, job.concurrency?.group]);
+  assert.deepEqual(
+    groups.filter(([, group]) => group === 'publish').map(([name]) => name),
+    ['publish'],
+  );
+  assert.equal(parsed.jobs['dependency-plan'].concurrency.group, 'dependency-release');
+});
+
+test('the publish condition names no always(), which would run it when the run is cancelled', () => {
+  for (const job of Object.values(parsed.jobs)) assert.doesNotMatch(String(job.if ?? ''), /always\(\)/);
+});
+
+/** The push job's checks of what the plan changed, run on a repository where the version line reads `written`. */
+function pushChecks(version, written = version) {
+  const run = parsed.jobs['dependency-push'].steps.find((step) => step.name?.startsWith('Commit, tag and push')).run;
+  const lines = run.split('\n');
+  const format = lines.filter((line) => line.includes('"$VERSION" =~'));
+  const first = lines.findIndex((line) => line.includes('git diff --name-only'));
+  const last = lines.findIndex((line) => line.startsWith('git config user.name'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-cast-push-'));
+  try {
+    const manifest = (v) => `{\n  "version": "${v}",\n  "name": "p"\n}\n`;
+    const git = (...args) => assert.equal(spawnSync('git', args, { cwd: dir }).status, 0);
+    fs.writeFileSync(path.join(dir, 'package.json'), manifest('1.0.0'));
+    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\n');
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-q', '-m', 'x');
+    fs.writeFileSync(path.join(dir, 'package.json'), manifest(written));
+    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\n\n## next\n');
+    const script = [...format, ...lines.slice(first, last)].join('\n');
+    return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, VERSION: version },
+    }).status;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the push job takes only the exact version line, of an x.y.z version', () => {
+  assert.equal(pushChecks('1.0.1'), 0);
+  assert.notEqual(pushChecks('1.0.1', '1x0x1'), 0);
+  assert.notEqual(pushChecks('1.0.*', '1.0.1'), 0);
+  assert.notEqual(pushChecks('1.0.1-rc'), 0);
 });

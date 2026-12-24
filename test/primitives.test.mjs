@@ -17,14 +17,14 @@ const hunks = { h2: demoHunks.h2 };
 function sceneTypes() {
   const types = fs.readFileSync(path.join(root, 'src/types.ts'), 'utf8');
   const union = types
-    .match(/^export type Scene = ([^;]+);/m)[1]
+    .match(/^(?:export )?type Scene = ([^;]+);/m)[1]
     .split('|')
     .map((s) => s.trim());
   return union
     .map(
       (name) =>
         types.match(
-          new RegExp(`^export interface ${name} extends SceneBase(?:, \\w+)* \\{\\n\\s+type: '(\\w+)';`, 'm'),
+          new RegExp(`^(?:export )?interface ${name} extends SceneBase(?:, \\w+)* \\{\\n\\s+type: '(\\w+)';`, 'm'),
         )[1],
     )
     .sort();

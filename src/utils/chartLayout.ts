@@ -92,7 +92,7 @@ const COMPACT: [number, number, string][] = [
 ];
 
 /** What a value prints with: a `prefix` before the number, such as "$", and a `unit` after it, such as "ms". */
-export type Affix = { unit?: string; prefix?: string };
+type Affix = { unit?: string; prefix?: string };
 
 /**
  * "1,250 ms", "$35", "3.125 s", "0.0243%", "0.6667", "3.4M req/s": a value below 10,000 to four significant digits, so

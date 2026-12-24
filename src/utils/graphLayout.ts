@@ -51,7 +51,7 @@ const ARROW_CLEAR = 24;
 /** Width of the strip around a group's border that a label must not cover. */
 const BORDER_CLEAR = 6;
 
-export type GraphDirection = NonNullable<GraphScene['layout']>;
+type GraphDirection = NonNullable<GraphScene['layout']>;
 
 const shapeOf = (node: GraphNode): NodeShape => node.shape ?? 'card';
 
@@ -161,7 +161,7 @@ function axesFor(direction: GraphDirection, nodeW: number, cellH: number): Axes 
       };
 }
 
-export interface PositionedNode {
+interface PositionedNode {
   node: GraphNode;
   layer: number;
   /** Top-left corner of its cell in layout units. */
@@ -171,7 +171,7 @@ export interface PositionedNode {
   box: { x: number; y: number; width: number; height: number };
 }
 
-export interface EdgeLabelBox {
+interface EdgeLabelBox {
   text: Fit;
   /** Centre in layout units. */
   x: number;
@@ -180,7 +180,7 @@ export interface EdgeLabelBox {
   height: number;
 }
 
-export interface RoutedEdge {
+interface RoutedEdge {
   edge: GraphEdge;
   index: number;
   /** SVG path data. */
@@ -192,7 +192,7 @@ export interface RoutedEdge {
   points: Pt[];
 }
 
-export interface PlacedGroup {
+interface PlacedGroup {
   name: string;
   x: number;
   y: number;
@@ -206,7 +206,7 @@ export interface PlacedGroup {
   label: Fit;
 }
 
-export interface GraphLayout {
+interface GraphLayout {
   nodes: PositionedNode[];
   edges: RoutedEdge[];
   groups: PlacedGroup[];

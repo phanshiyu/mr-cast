@@ -21,7 +21,7 @@ const EXIT_GAP = 20;
 /** A prompt takes at most this share of the window's width, so the command beside it has room. */
 const PROMPT_SHARE = 0.4;
 
-export interface PlacedOutputLine {
+interface PlacedOutputLine {
   index: number;
   /** Room its leading spaces take, such as a stack trace's indent; its wrapped rows all start there. */
   indent: number;
@@ -30,7 +30,7 @@ export interface PlacedOutputLine {
   y: number;
 }
 
-export interface PlacedCommand {
+interface PlacedCommand {
   /** Each wrapped row's text, typed in turn. */
   rows: string[];
   fit: Fit;
@@ -38,7 +38,7 @@ export interface PlacedCommand {
   y: number;
 }
 
-export interface PlacedEntry {
+interface PlacedEntry {
   index: number;
   entry: TerminalEntry;
   prompt: string;
@@ -56,7 +56,7 @@ export interface PlacedEntry {
   textW: number;
 }
 
-export interface TerminalLayout {
+interface TerminalLayout {
   width: number;
   font: number;
   rowH: number;

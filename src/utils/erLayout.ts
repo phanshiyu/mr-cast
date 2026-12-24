@@ -24,16 +24,16 @@ const MAX_ALIGN_SHIFT = 3 * ROW_H;
 /** Above this many entities the slot search gets slow, so cards keep input order. */
 const MAX_SEARCH = 8;
 
-export type Side = 'left' | 'right' | 'top' | 'bottom';
+type Side = 'left' | 'right' | 'top' | 'bottom';
 
-export interface Rect {
+interface Rect {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-export interface PlacedEntity extends Rect {
+interface PlacedEntity extends Rect {
   entity: ErEntity;
   row: number;
   col: number;
@@ -42,13 +42,13 @@ export interface PlacedEntity extends Rect {
   fields: { name: Fit; type: Fit | null }[];
 }
 
-export interface RelationEnd {
+interface RelationEnd {
   /** On the card border. */
   point: Pt;
   side: Side;
 }
 
-export interface RoutedRelation {
+interface RoutedRelation {
   relation: ErRelation;
   points: Pt[];
   d: string;
@@ -59,7 +59,7 @@ export interface RoutedRelation {
   label: Fit | null;
 }
 
-export interface ErLayout {
+interface ErLayout {
   entities: PlacedEntity[];
   relations: RoutedRelation[];
   cardWidth: number;

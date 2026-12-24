@@ -10,7 +10,7 @@ const CAPTION_GAP = 18;
 const PUSH_IN: ImageBox = [0.06, 0.06, 0.88, 0.88];
 const WHOLE: ImageBox = [0, 0, 1, 1];
 
-export interface ImageLayout {
+interface ImageLayout {
   /** The box the picture is drawn in, which clips it. */
   frame: Box;
   /** Where the whole picture sits before any pan or zoom: inside the frame for contain, over it for cover. */

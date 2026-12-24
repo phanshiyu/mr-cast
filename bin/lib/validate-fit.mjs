@@ -1,10 +1,10 @@
 // Checks that every text a scene draws fits where the scene draws it, and that its markup is well formed.
-// It runs the player's own layout code (src/utils/report.ts, bundled here with esbuild), so `validate` and
-// the rendered video can never disagree about which text fits.
+// It runs the player's own layout code (src/utils/report.ts, built into the package, or bundled here with esbuild in
+// a checkout), so `validate` and the rendered video can never disagree about which text fits.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inkBoard } from '../../shared/ink.mjs';
 import { hasMarkup } from '../../shared/markup.mjs';
 import { focusRanges } from '../../shared/focus.mjs';
@@ -18,9 +18,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ENTRY = path.join(ROOT, 'src/utils/report.ts');
 
 let loaded;
-/** The report module, bundled from the player's source on first use. */
+/** The report module: built into the package, bundled from the player's source on first use in a checkout. */
 async function reportModule() {
   loaded ??= (async () => {
+    // As for the highlighter in engine.mjs: only a checkout has the lock file, and esbuild.
+    if (!fs.existsSync(path.join(ROOT, 'pnpm-lock.yaml'))) {
+      return import(pathToFileURL(path.join(ROOT, 'dist/cli/report.mjs')).href);
+    }
     const { build } = await import('esbuild');
     const result = await build({
       entryPoints: [ENTRY],

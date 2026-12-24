@@ -12,7 +12,7 @@ import { UserError } from './errors.mjs';
  */
 export function readSchema(root) {
   const source = fs.readFileSync(path.join(root, 'src/types.ts'), 'utf8');
-  const start = source.search(/^export type Risk =/m);
+  const start = source.search(/^(?:export )?type Risk =/m);
   const end = source.indexOf('// ─── ', start);
   if (start < 0 || end < 0) throw new Error('src/types.ts: storyboard section markers not found');
   const lines = source.split('\n');

@@ -1,0 +1,14 @@
+# cargo-deny's rules for the engine (docs/adr/0056-supply-chain-rules.md). CI compares advisories with the base branch,
+# as ADR 40 does for npm, so one that is already on main blocks no pull request; the daily audit of main reports it.
+
+[advisories]
+yanked = "deny"
+unmaintained = "all"
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained, with no vulnerability. It is a macro that only tokenizers 0.23 pulls in. tokenizers 1.0 drops it; that major upgrade waits for a review, and this line goes with it." },
+]
+
+# crates.io only: no git repository and no other registry.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

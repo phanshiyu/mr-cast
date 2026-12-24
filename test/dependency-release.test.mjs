@@ -115,11 +115,13 @@ test('a real update of a tool changes nothing that ships, and one of a runtime p
     [],
   );
   // The importer's version, the snapshot key and every dependency line that names the package move together.
-  // esbuild has one version in the lock; d3-geo can hold two, which would make the bump ambiguous.
+  // prism-react-renderer has one version in the lock; d3-geo can hold two, which would make the bump ambiguous.
   const bumped = realLock
-    .replace(/(\n {6}esbuild:\n {8}specifier: [^\n]+\n {8}version: )0\.28\.2/, (_, head) => `${head}0.28.3`)
-    .replace(/(?<![\w/@-])esbuild(@|: )0\.28\.2/g, (_, glue) => `esbuild${glue}0.28.3`);
-  assert.deepEqual(shippedChanges(realLock, bumped, manifest), [{ name: 'esbuild', from: ['0.28.2'], to: ['0.28.3'] }]);
+    .replace(/(\n {6}prism-react-renderer:\n {8}specifier: [^\n]+\n {8}version: )2\.4\.1/, (_, head) => `${head}2.4.2`)
+    .replace(/(?<![\w/@-])prism-react-renderer(@|: )2\.4\.1/g, (_, glue) => `prism-react-renderer${glue}2.4.2`);
+  assert.deepEqual(shippedChanges(realLock, bumped, manifest), [
+    { name: 'prism-react-renderer', from: ['2.4.1'], to: ['2.4.2'] },
+  ]);
 });
 
 test('every dev dependency that the player imports is listed as bundled', () => {

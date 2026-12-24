@@ -1,6 +1,20 @@
+# Supply chain rules (docs/adr/0056-supply-chain-rules.md); test/supply-chain.test.mjs holds them.
+
+# Only releases at least 7 days old, transitive packages too, in every install and in the lock file CI verifies.
+# Renovate adds the one fixed version of a security update to minimumReleaseAgeExclude, as name@version.
+minimumReleaseAge: 10080
+
+# Fail on a version published with weaker proof of origin (provenance, trusted publishing) than an earlier one.
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # Types only, from @types/node 22, never shipped. Every 6.x after 6.19.2 lacks the attestations 6.19.2 had, all
+  # published by the same maintainer account, and @types/node stays on 22 (oldest Node in engines).
+  - undici-types@6.21.0
+
+blockExoticSubdeps: true
+strictDepBuilds: true
 allowBuilds:
   esbuild: false
   sharp: false
-  driftwall: true
-minimumReleaseAgeExclude:
-  - driftwall@0.4.0
+  # Its postinstall downloads the lint binary unchecked; scripts/driftwall-binary.mjs does it by sha256 instead.
+  driftwall: false

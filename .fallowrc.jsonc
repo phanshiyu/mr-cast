@@ -1,14 +1,18 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  // Every way code is started: the CLI and the children it forks, the player, the bundles esbuild builds from a
-  // path (validate's fit report and the engine's syntax colours), scripts, example generators, tests and evaluations.
+  // Every way the shipped code is started: the CLI and the children it forks, the player, and the two modules of src/
+  // the CLI runs (scripts/build-cli.mjs bundles them into the package).
   "entry": [
     "bin/mr-cast.mjs",
     "bin/lib/voice-child.mjs",
     "bin/lib/update-check.mjs",
     "src/main.tsx",
     "src/utils/report.ts",
-    "src/engine/highlight.ts",
+    "src/engine/highlight.ts"
+  ],
+  // What starts only in a checkout: repo scripts, example generators, tests and evaluations. The package ships none of
+  // the code only they reach, so what that imports, such as yaml for pnpm-lock.yaml, may be a dev dependency.
+  "supportEntry": [
     "scripts/*.mjs",
     "examples/**/generate.mjs",
     "examples/explain/bitcoin/mine.mjs",

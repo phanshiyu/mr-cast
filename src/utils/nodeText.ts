@@ -3,7 +3,7 @@ import { SLOTS, sized } from '../fit/slots';
 import type { DiagramNode } from '../types';
 
 /** Card proportions: a graph node is a large card, a sequence participant a smaller one, compact when its column is narrow. */
-export type CardSize = 'large' | 'small' | 'compact';
+type CardSize = 'large' | 'small' | 'compact';
 
 const CARD_METRICS: Record<
   CardSize,

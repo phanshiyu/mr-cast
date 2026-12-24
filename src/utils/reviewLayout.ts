@@ -12,7 +12,7 @@ const ROW_GAP = 10;
 /** The file:line column never takes more than this share of the row, so the claim keeps its room. */
 const WHERE_SHARE = 0.4;
 
-export interface PlacedFinding {
+interface PlacedFinding {
   finding: Finding;
   y: number;
   h: number;
@@ -20,7 +20,7 @@ export interface PlacedFinding {
   claim: Fit;
 }
 
-export interface ReviewLayout {
+interface ReviewLayout {
   rows: PlacedFinding[];
   lineHeight: number;
   whereX: number;

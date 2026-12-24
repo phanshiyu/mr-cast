@@ -17,11 +17,11 @@ const BAR_MAX = 110;
 /** Widest "+1234 −1234" the counts column holds, in characters. */
 const COUNT_CHARS = 11;
 
-export type TreeRow =
+type TreeRow =
   | { kind: 'dir'; name: string; depth: number }
   | { kind: 'file'; name: string; depth: number; file: ShownFile; note: string | undefined };
 
-export interface PlacedRow {
+interface PlacedRow {
   row: TreeRow;
   /** Left edge of the row's column. */
   x: number;
@@ -31,7 +31,7 @@ export interface PlacedRow {
   note: Fit | null;
 }
 
-export interface FilesLayout {
+interface FilesLayout {
   font: number;
   rowH: number;
   indent: number;

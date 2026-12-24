@@ -99,7 +99,7 @@ interface Count {
   suffix: string;
 }
 
-export interface LeadFit {
+interface LeadFit {
   kind: LeadKind;
   /** The whole lead, or a number's leading figure. */
   main: Fit;
@@ -109,7 +109,7 @@ export interface LeadFit {
   count: Count | null;
 }
 
-export interface TextBlock {
+interface TextBlock {
   kicker: Fit | null;
   lead: LeadFit | null;
   note: Fit | null;
@@ -119,7 +119,7 @@ export interface TextBlock {
 }
 
 /** A rectangle in the content box, in px. */
-export interface Rect {
+interface Rect {
   x: number;
   y: number;
   width: number;
@@ -133,7 +133,7 @@ interface SideLayout {
   height: number;
 }
 
-export interface TextLayout {
+interface TextLayout {
   width: number;
   block: TextBlock;
   items: Fit[];
@@ -185,7 +185,7 @@ export function countText(to: Count, t: number, from: Count | null = null): stri
 type Where = 'alone' | 'list' | 'side';
 
 /** Where each text a state draws came from: the scene's own field, or the step that last set it. */
-export type TextPaths = Partial<Record<'t:lead' | 't:note' | 't:kicker', string>>;
+type TextPaths = Partial<Record<'t:lead' | 't:note' | 't:kicker', string>>;
 
 function fitLead(kind: LeadKind, text: string, width: number, where: Where, scale: number, path: string): LeadFit {
   const t = LEAD_TYPE[kind];

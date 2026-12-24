@@ -1,6 +1,6 @@
 // The syntax colours the engine draws code in, computed here with the player's own highlighter (Prism with One
-// Dark, src/utils/highlight.ts) so the engine needs no highlighter of its own. The Node CLI bundles this file with
-// esbuild for `render` and `still`; the browser player imports it.
+// Dark, src/utils/highlight.ts) so the engine needs no highlighter of its own. The Node CLI runs this file, bundled
+// (scripts/build-cli.mjs), for `render` and `still`; the browser player imports it.
 
 import type { HunkMap, Storyboard } from '../types';
 import { isHunkCell, resolveHunkCell } from '../../shared/compare.mjs';

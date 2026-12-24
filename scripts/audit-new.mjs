@@ -5,6 +5,7 @@
 // is the check of main itself. Exits 2 when an audit did not run, so a registry error never reads as a clean tree.
 import { readFileSync } from 'node:fs';
 import { newAdvisories, readAudit } from './lib/audit.mjs';
+import { commandData, commandProperty, markdown, oneLine } from './lib/escape.mjs';
 
 const plain = process.argv.includes('--plain');
 const [headFile, baseFile] = process.argv.slice(2).filter((arg) => arg !== '--plain');
@@ -22,13 +23,19 @@ try {
     console.log(`No advisories ${scope}. ${head.size} moderate or worse in the tree.`);
   } else {
     console.log(`${found.length} advisories ${scope}:`);
-    for (const { id, name, severity, title } of found) console.log(`- ${severity}: ${name}, ${title} (${id})`);
+    // An advisory's text is whatever its registry holds, so it is escaped for where it goes: the log, or an issue.
+    const show = plain ? markdown : oneLine;
     for (const { id, name, severity, title } of found) {
-      if (!plain) console.log(`::error title=${severity} advisory in ${name}::${title} (${id})`);
+      console.log(`- ${severity}: ${show(name)}, ${show(title)} (${show(id)})`);
+    }
+    for (const { id, name, severity, title } of found) {
+      if (plain) continue;
+      const heading = commandProperty(`${severity} advisory in ${name}`);
+      console.log(`::error title=${heading}::${commandData(`${title} (${id})`)}`);
     }
     process.exitCode = 1;
   }
 } catch (error) {
-  console.error(`::error title=The audit did not run::${error.message}`);
+  console.error(`::error title=The audit did not run::${commandData(error.message)}`);
   process.exitCode = 2;
 }

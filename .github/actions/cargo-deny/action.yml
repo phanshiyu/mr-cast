@@ -1,0 +1,19 @@
+name: Set up cargo-deny
+description: Put one release of cargo-deny on PATH, checked by sha256 before it is unpacked. Linux x64 runners only.
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-deny
+      shell: bash
+      env:
+        # To move it, take the sum from the release's asset digest on github.com/EmbarkStudios/cargo-deny/releases.
+        VERSION: '0.22.3'
+        SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+      run: |
+        name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+        cd "$RUNNER_TEMP"
+        curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$name.tar.gz" \
+          "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+        echo "$SHA256 *$name.tar.gz" | sha256sum -c -
+        tar -xzf "$name.tar.gz"
+        echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"

@@ -6,9 +6,16 @@
   "platformAutomerge": true,
   "automergeType": "pr",
   "rebaseWhen": "behind-base-branch",
-  "prConcurrentLimit": 3,
-  "minimumReleaseAge": "3 days",
+  "description": [
+    "No limit on open pull requests: ones waiting for a review filled a limit of 3 and held back every other update. prHourlyLimit still paces them. Security fixes skip these limits anyway."
+  ],
+  "prConcurrentLimit": 0,
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgePackageManagerSync": true,
   "internalChecksFilter": "strict",
+  "toolSettings": {
+    "minimumReleaseAgeExcludeSecurityUpdates": true
+  },
   "platformCommit": "enabled",
   "lockFileMaintenance": {
     "enabled": true,
@@ -19,6 +26,7 @@
     "enabled": true,
     "schedule": ["at any time"],
     "minimumReleaseAge": null,
+    "vulnerabilityFixStrategy": "lowest",
     "labels": ["security"]
   },
   "osvVulnerabilityAlerts": true,

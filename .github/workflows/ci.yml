@@ -44,7 +44,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA" HEAD | tee "$RUNNER_TEMP/changed.txt"
-          if grep -Eq '^(engine/|rust-toolchain\.toml$|\.github/|scripts/build-wasm\.mjs$|scripts/engine-dump\.mjs$|shared/)' "$RUNNER_TEMP/changed.txt"; then
+          if grep -Eq '^(engine/|rust-toolchain\.toml$|\.cargo/|\.github/|scripts/build-wasm\.mjs$|scripts/engine-dump\.mjs$|shared/)' "$RUNNER_TEMP/changed.txt"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -101,7 +101,9 @@ jobs:
       - if: steps.wasm.outputs.cache-hit != 'true'
         run: node scripts/build-wasm.mjs
       - run: pnpm exec vite build
-      - run: test -f dist/index.html && ls dist/assets/*.wasm
+      # The parts of src/ the CLI runs, which the package ships in place of esbuild.
+      - run: node scripts/build-cli.mjs
+      - run: test -f dist/index.html && ls dist/assets/*.wasm dist/cli/highlight.mjs dist/cli/report.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: player
@@ -261,8 +263,9 @@ jobs:
   # that fixes it. The full audit of main is .github/workflows/audit.yml (docs/adr/0040-advisories-do-not-block-their-fix.md).
   audit:
     name: Dependency audit
+    needs: changes
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -271,7 +274,7 @@ jobs:
           path: base
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # pnpm audit exits 1 when it finds advisories; scripts/audit-new.mjs judges the files and fails when one did not run.
@@ -280,6 +283,105 @@ jobs:
           (cd base && pnpm audit --json > "$RUNNER_TEMP/audit-base.json" || true)
           pnpm audit --json > "$RUNNER_TEMP/audit-head.json" || true
           node scripts/audit-new.mjs "$RUNNER_TEMP/audit-head.json" "$RUNNER_TEMP/audit-base.json"
+      # Each package's integrity in the lock file must carry the registry's signature.
+      - run: pnpm audit signatures
+      # The crates the engine is built from (docs/adr/0056-supply-chain-rules.md). Skipped with the Rust jobs when a pull
+      # request touches nothing Rust depends on.
+      - uses: ./.github/actions/rust
+        if: needs.changes.outputs.rust == 'true'
+      - uses: ./.github/actions/cargo-deny
+        if: needs.changes.outputs.rust == 'true'
+      - name: Check every crate comes from crates.io
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo-deny --manifest-path engine/Cargo.toml --locked --config engine/deny.toml check sources
+      # As for npm, only an advisory or a yanked crate that the base does not have fails (ADR 40).
+      - name: Audit the crates of the base and this change
+        if: needs.changes.outputs.rust == 'true'
+        run: |
+          audit() { cargo-deny --manifest-path "$1/engine/Cargo.toml" --locked --config engine/deny.toml --format json check advisories 2> "$2" || true; }
+          audit base "$RUNNER_TEMP/deny-base.json"
+          audit . "$RUNNER_TEMP/deny-head.json"
+          node scripts/audit-new.mjs "$RUNNER_TEMP/deny-head.json" "$RUNNER_TEMP/deny-base.json"
+
+  # What the change does to the dependencies: added, removed and updated, with new install or build scripts and lost
+  # provenance, which fail the job (docs/adr/0056-supply-chain-rules.md). The report goes to the job summary and, in the
+  # next job, to a comment on the pull request.
+  dependencies:
+    name: Dependency changes
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    # Set once the report is written: whether it lists a change. The comment job runs only then.
+    outputs:
+      changed: ${{ steps.report.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: base
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The report reads the lock file with a YAML parser. With scripts ignored, a dependency this change adds with an
+      # install script is reported here instead of failing the install.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # cargo metadata says which crates run code at build time. It is only asked when a crate changed.
+      - uses: ./.github/actions/rust
+        if: needs.changes.outputs.rust == 'true'
+      - name: Report what changes in the dependencies
+        id: report
+        run: |
+          status=0
+          node scripts/dependency-report.mjs base . "$RUNNER_TEMP/report.md" || status=$?
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dependency-report
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Posts that report on the pull request, as one comment it keeps up to date. It holds the only write access in this
+  # workflow, so it checks nothing out and runs nothing from the repository. A fork's token cannot write, so a fork's
+  # pull request has the job summary only.
+  dependency-comment:
+    name: Comment the dependency changes
+    needs: dependencies
+    if: >-
+      !cancelled() && needs.dependencies.outputs.changed != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dependency-report
+          path: ${{ runner.temp }}/report
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ needs.dependencies.outputs.changed }}
+        run: |
+          report="$RUNNER_TEMP/report/report.md"
+          # A pull request that changes no dependency gets no comment; one that stops changing them has its comment updated.
+          if [ "$CHANGED" != true ]; then
+            gh pr comment "$PR" --edit-last --body-file "$report" || true
+          else
+            gh pr comment "$PR" --edit-last --create-if-none --body-file "$report"
+          fi
 
   render:
     name: Render, voice and player smoke (Node ${{ matrix.node }})
@@ -372,16 +474,22 @@ jobs:
           mkdir -p engine/bin/linux-x64
           cp engine/target/release/mr-cast-engine engine/bin/linux-x64/
       - run: chmod 755 engine/bin/linux-x64/mr-cast-engine
-      # prepack (typecheck and build) is skipped: the typecheck job runs the typecheck and the build job built dist.
+      # prepack (typecheck, build and shrinkwrap) is skipped: the typecheck job runs the typecheck, the build job built
+      # dist, and the shrinkwrap is written here.
+      - run: node scripts/shrinkwrap.mjs
       - run: pnpm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
       - name: The package holds the engine and the player's wasm, and no Rust sources or build output
         run: |
           tar -tzf "$RUNNER_TEMP"/pack/*.tgz > "$RUNNER_TEMP/files.txt"
           grep -qx 'package/engine/bin/linux-x64/mr-cast-engine' "$RUNNER_TEMP/files.txt"
           grep -q '^package/dist/assets/.*\.wasm$' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/dist/cli/highlight.mjs' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/dist/cli/report.mjs' "$RUNNER_TEMP/files.txt"
           ! grep -E '^package/engine/(target|core|cli|wasm)/' "$RUNNER_TEMP/files.txt"
-      - name: Install the tarball with npm
-        run: npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/pack/*.tgz
+      # The way a user installs it: npm reads the shrinkwrap only from a registry, so the check serves the tarball as one.
+      # It fails unless every installed package is the version pnpm-lock.yaml holds, which the audit job has audited.
+      - name: Install from a registry, and check it got the locked versions
+        run: node scripts/check-shrinkwrap-install.mjs "$RUNNER_TEMP"/pack/*.tgz "$RUNNER_TEMP/prefix"
       - name: Run the installed CLI
         env:
           CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
@@ -390,33 +498,27 @@ jobs:
           MRC="$RUNNER_TEMP/prefix/bin/mr-cast"
           "$MRC" --version
           mkdir -p "$RUNNER_TEMP/gallery" && cp examples/gallery/*.json "$RUNNER_TEMP/gallery/"
-          "$MRC" validate --dir "$RUNNER_TEMP/gallery"
+          "$MRC" validate --dir "$RUNNER_TEMP/gallery" > "$RUNNER_TEMP/validate.txt" 2>&1 || { cat "$RUNNER_TEMP/validate.txt"; exit 1; }
+          cat "$RUNNER_TEMP/validate.txt"
+          # validate only warns when it cannot load the layout report, and would pass with the text unchecked.
+          if grep -q 'could not check that the text fits' "$RUNNER_TEMP/validate.txt"; then exit 1; fi
           "$MRC" still 0 7 --dir "$RUNNER_TEMP/gallery" --out "$RUNNER_TEMP/stills"
           test "$(find "$RUNNER_TEMP/stills" -name '*.png' -size +10k | wc -l)" -eq 2
           "$MRC" render --no-voice --dir "$RUNNER_TEMP/gallery" --out "$RUNNER_TEMP/gallery.mp4"
           test -s "$RUNNER_TEMP/gallery.mp4"
-      # The installed tree is what npm resolves from the dependencies in package.json, so the base's tree is the same
-      # install made from the base's package.json. Only advisories the base does not have fail (ADR 40).
-      - name: Audit the installed dependency tree against the base
-        run: |
-          mkdir -p "$RUNNER_TEMP/consumer" "$RUNNER_TEMP/consumer-base"
-          (cd "$RUNNER_TEMP/consumer" && npm init -y > /dev/null && npm install "$RUNNER_TEMP"/pack/*.tgz && { npm audit --json > "$RUNNER_TEMP/npm-audit-head.json" || true; })
-          git fetch --depth=1 origin "$BASE_SHA"
-          git show FETCH_HEAD:package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify({ name: "consumer", version: "1.0.0", private: true, dependencies: p.dependencies }))' > "$RUNNER_TEMP/consumer-base/package.json"
-          (cd "$RUNNER_TEMP/consumer-base" && npm install --package-lock-only --ignore-scripts && { npm audit --json > "$RUNNER_TEMP/npm-audit-base.json" || true; })
-          node scripts/audit-new.mjs "$RUNNER_TEMP/npm-audit-head.json" "$RUNNER_TEMP/npm-audit-base.json"
 
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, typecheck, build, engine, rust, engine-platforms, test, validate, audit, render, package]
+    needs: [changes, typecheck, build, engine, rust, engine-platforms, test, validate, audit, dependencies, render, package]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      # The two Rust jobs are skipped when a pull request touches nothing Rust depends on; any other job must succeed.
+      # The two Rust jobs are skipped when a pull request touches nothing Rust depends on, and the dependency report when
+      # there is no pull request; any other job must succeed.
       - name: Every job passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS"
-          node -e 'const r = JSON.parse(process.env.RESULTS); const skippable = ["rust", "engine-platforms"]; process.exit(Object.entries(r).every(([job, { result }]) => result === "success" || (result === "skipped" && skippable.includes(job))) ? 0 : 1)'
+          node -e 'const r = JSON.parse(process.env.RESULTS); const skippable = ["rust", "engine-platforms", "dependencies"]; process.exit(Object.entries(r).every(([job, { result }]) => result === "success" || (result === "skipped" && skippable.includes(job))) ? 0 : 1)'

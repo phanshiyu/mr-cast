@@ -25,13 +25,13 @@ const LABEL_LINE_HEIGHT = 1.35;
 /** Chip padding and border above and below the text. */
 const CHIP_PAD_Y = 3;
 
-export interface PlacedParticipant {
+interface PlacedParticipant {
   participant: SequenceParticipant;
   /** Lifeline x. */
   x: number;
 }
 
-export interface PlacedLabel {
+interface PlacedLabel {
   /** Anchor point; `align` says which edge of the chip sits on it. Center labels sit above the anchor. */
   x: number;
   y: number;
@@ -41,7 +41,7 @@ export interface PlacedLabel {
   text: Fit;
 }
 
-export interface PlacedNote {
+interface PlacedNote {
   /** Vertical centre of the card, and the x of its edge nearest the arrow. */
   x: number;
   y: number;
@@ -50,7 +50,7 @@ export interface PlacedNote {
   text: Fit;
 }
 
-export interface PlacedMessage {
+interface PlacedMessage {
   message: SequenceMessage;
   kind: MessageKind;
   self: boolean;
@@ -63,7 +63,7 @@ export interface PlacedMessage {
   note: PlacedNote | null;
 }
 
-export interface PlacedActivation {
+interface PlacedActivation {
   x: number;
   y0: number;
   y1: number;
@@ -71,7 +71,7 @@ export interface PlacedActivation {
   opener: number;
 }
 
-export interface SequenceLayout {
+interface SequenceLayout {
   width: number;
   height: number;
   colW: number;

@@ -29,7 +29,7 @@ const HEX_H = 2 / Math.sqrt(3);
 const HEX_PITCH = 0.75;
 
 /** One array as placed: its cells' row, the slots past either end, its label and its ranges' bands. */
-export interface PlacedRow {
+interface PlacedRow {
   name: string;
   /** Item key of the whole array, for show, hide and focus. */
   key: string;
@@ -49,7 +49,7 @@ export interface PlacedRow {
   width: number;
 }
 
-export interface ArrayLayout {
+interface ArrayLayout {
   hex: boolean;
   indexes: boolean;
   /** Width of one slot: a cell and the gap after it. */

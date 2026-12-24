@@ -1,49 +1,28 @@
 // Reads the parts of pnpm-lock.yaml that say which package versions an install holds, and works out which of them ship.
-// The lock file is YAML, but only maps and plain or quoted keys matter here, so this reads just those, with no parser
-// dependency. A flow value such as `{}` or `{integrity: ...}` is kept as text.
+// A YAML parser reads it, so a value is what pnpm sees however it is quoted or laid out. Every scalar stays a string.
+
+import { parseAllDocuments } from 'yaml';
 
 /** Dev dependencies whose output is in dist/: src/index.css imports tailwindcss, and Vite writes the CSS it builds. */
 export const BUNDLED_DEV_DEPENDENCIES = ['tailwindcss'];
 
-function splitKey(text) {
-  if (text.startsWith("'")) {
-    const end = text.indexOf("':", 1);
-    if (end !== -1) return [text.slice(1, end), text.slice(end + 2).trim()];
-  }
-  const end = text.search(/:(\s|$)/);
-  if (end === -1) return null;
-  return [text.slice(0, end), text.slice(end + 1).trim()];
+/** Every document of the lock file: pnpm's own version first, in a document of its own, then the install's. */
+export function parseDocuments(text) {
+  return Array.from(parseAllDocuments(text, { schema: 'failsafe' }), (document) => {
+    const [problem] = [...document.errors, ...document.warnings];
+    if (problem) throw new Error(`pnpm-lock.yaml: ${problem.message}`);
+    // pnpm writes no anchors, so an alias is refused rather than followed.
+    return document.toJS({ maxAliasCount: 0 });
+  }).filter(Boolean);
 }
 
-/** Turns the indented maps of a YAML document into nested objects; any other value stays a string. */
-function parseYamlMaps(text) {
-  const root = {};
-  const stack = [{ indent: -1, node: root }];
-  for (const raw of text.split('\n')) {
-    if (!raw.trim() || raw.trimStart().startsWith('#') || raw.trimStart().startsWith('- ')) continue;
-    const indent = raw.length - raw.trimStart().length;
-    const pair = splitKey(raw.trim());
-    if (!pair) continue;
-    while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
-    const parent = stack[stack.length - 1].node;
-    const [key, value] = pair;
-    if (value === '' || value === '{}') {
-      parent[key] = {};
-      stack.push({ indent, node: parent[key] });
-    } else {
-      parent[key] = value;
-    }
-  }
-  return root;
-}
-
-/** The lock file holds the install's own document last; pnpm's tool versions come first in a document of their own. */
+/** The install's own document, the lock file's last. */
 export function parseLock(text) {
-  const documents = text.split(/^---$/m);
-  return parseYamlMaps(documents[documents.length - 1]);
+  return parseDocuments(text).at(-1) ?? {};
 }
 
-function snapshotKey(name, version) {
+/** The snapshot a dependency entry names; an alias's version is already a whole `name@version` key. */
+export function snapshotKey(name, version) {
   return /^\d/.test(version) || !version.includes('@') ? `${name}@${version}` : version;
 }
 

@@ -3,7 +3,7 @@
 import { FPS, WIDTH, type TimedScene } from '../utils/timing';
 
 /** A voice clip on the video's timeline: it starts at frame `from` and is cut at frame `to`, as Walkthrough.tsx plays it. */
-export interface VoiceClip {
+interface VoiceClip {
   src: string;
   from: number;
   to: number;

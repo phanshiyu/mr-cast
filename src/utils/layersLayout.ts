@@ -27,7 +27,7 @@ const PILL_GAP = DOT_R + 10;
 const PILL_PAD_X = 14;
 const PILL_MAX_W = 340;
 
-export interface PlacedItem {
+interface PlacedItem {
   item: LayerItem;
   x: number;
   y: number;
@@ -36,7 +36,7 @@ export interface PlacedItem {
   text: CardText;
 }
 
-export interface PlacedLayer {
+interface PlacedLayer {
   layer: Layer;
   index: number;
   y: number;
@@ -51,7 +51,7 @@ export interface PlacedLayer {
 }
 
 /** The column right of the bands where the request token travels, and the texts it carries. */
-export interface Rail {
+interface Rail {
   downX: number;
   upX: number;
   pillW: number;
@@ -59,7 +59,7 @@ export interface Rail {
   reply: Fit | null;
 }
 
-export interface LayersLayout {
+interface LayersLayout {
   width: number;
   height: number;
   bandW: number;
