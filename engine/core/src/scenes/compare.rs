@@ -905,7 +905,7 @@ impl CompareView {
                     draw_tag(dl, x, y, 26.0, taken, l.mine);
                     y += TAG_H as f32;
                 }
-                self.body(dl, cell, x, y, bleed);
+                self.body(dl, cell, x, y, pw - 2.0 * x);
             });
             if let Some((color, _)) = verdict {
                 let name = match cell.verdict.as_deref() {
@@ -924,7 +924,7 @@ impl CompareView {
         });
     }
 
-    fn body(&self, dl: &mut DisplayList, cell: &PlacedCell, x: f32, y: f32, bleed: f64) {
+    fn body(&self, dl: &mut DisplayList, cell: &PlacedCell, x: f32, y: f32, cell_w: f32) {
         let l = &self.layout;
         match &cell.body {
             Body::Text(fit) => {
@@ -934,8 +934,9 @@ impl CompareView {
                 let size = lines.size as f32;
                 let lh = (lines.size * lines.line_height) as f32;
                 let pad = CODE_PAD as f32;
-                let w = code_block_width(lines, caption.as_ref(), tokens);
-                let _ = bleed;
+                // Drawn by hand, two boxes of different widths read as a slip, so each fills its cell.
+                let own = code_block_width(lines, caption.as_ref(), tokens);
+                let w = if crate::look::board() { own.max(cell_w) } else { own };
                 dl.rect(
                     x,
                     y,
@@ -1124,11 +1125,13 @@ impl SceneView for CompareView {
                         }
                     }
                     if own.glow > 0.0 {
-                        let left = if row.label.is_some() { -14.0 } else { l.sides[0].x - 8.0 };
+                        // The pen's line stays inside the cards: past their edges it reads as a slip.
+                        let out = if crate::look::board() { -6.0 } else { 8.0 };
+                        let left = if row.label.is_some() { -14.0 } else { l.sides[0].x - out };
                         dl.rect(
                             left as f32,
                             (row.y + 2.0) as f32,
-                            (right + 8.0 - left) as f32,
+                            (right + out - left) as f32,
                             (row.h - 4.0) as f32,
                             BoxStyle::fill(Color::rgba8(124, 140, 255, (0.08 * own.glow) as f32))
                                 .radius(14.0)

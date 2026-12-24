@@ -66,7 +66,11 @@ fn shaped_width(text: &str, style: &merman::svg::TextStyle) -> f64 {
         let f = f.to_ascii_lowercase();
         f.contains("mono") && !f.contains("inter")
     });
-    let face = if mono { Face::Mono } else { Face::Sans };
+    let face = match (mono, crate::look::board()) {
+        (true, _) => Face::Mono,
+        (false, true) => Face::Hand,
+        (false, false) => Face::Sans,
+    };
     let size = style.font_size.max(0.0) as f32;
     let weight = css_weight(style.font_weight.as_deref());
     f64::from(crate::text::width(text, Style::new(face, weight, size)))
@@ -158,14 +162,15 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
     use merman::{
         MermaidEngine, OperationControl, RenderOutput, RenderRequest, Renderer, SourcePresentationConfig, SvgRequest,
     };
-    let sans = "Inter Variable";
+    // On the board the diagram is lettered by hand, a little larger, as the rest of the card is.
+    let (sans, font) = if crate::look::board() { ("Caveat", "19px") } else { ("Inter Variable", "16px") };
     let t = if crate::look::board() { &BOARD } else { &DEFAULT };
     let Theme { palette, node, alt, deep, line, edge, accent, text, bg, add, del, warn, .. } = *t;
     let mut map = serde_json::Map::new();
     map.insert("darkMode".into(), true.into());
     for (k, v) in [
         ("fontFamily", sans),
-        ("fontSize", "16px"),
+        ("fontSize", font),
         ("background", bg),
         ("textColor", text),
         ("titleColor", text),
@@ -258,9 +263,10 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
     }
     xy.insert("plotColorPalette".into(), palette.join(",").into());
     map.insert("xyChart".into(), serde_json::Value::Object(xy));
+    let size = if crate::look::board() { 19 } else { 16 };
     let site = SourcePresentationConfig::from_value(serde_json::json!({
         "theme": "base", "fontFamily": sans, "themeVariables": serde_json::Value::Object(map),
-        "gantt": { "useWidth": 1000, "fontSize": 16, "sectionFontSize": 16, "barHeight": 34, "barGap": 8 },
+        "gantt": { "useWidth": 1000, "fontSize": size, "sectionFontSize": size, "barHeight": 34, "barGap": 8 },
     }));
     let renderer = Renderer::new().with_presentation_engine(MermaidEngine::new().with_site_config(site));
     let mut request = SvgRequest::default();
@@ -270,6 +276,7 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
     let out = renderer.render(RenderRequest::svg(code, OperationControl::new(), request)).map_err(|e| e.to_string())?;
     let RenderOutput::Svg(Some(svg)) = out else { return Err("no Mermaid diagram detected".into()) };
     let svg = svg.svg().to_string();
+    let svg = if crate::look::board() { by_hand(&svg) } else { svg };
     let vb = svg
         .split("viewBox=\"")
         .nth(1)
@@ -284,6 +291,63 @@ fn render(code: &str) -> Result<(String, f64, f64), String> {
         return Err("Mermaid produced a diagram with no size".into());
     }
     Ok((svg, n[2], n[3]))
+}
+
+/// The diagram with its boxes and straight lines drawn by hand: each keeps its classes and styles, and only its
+/// geometry becomes the pen's path.
+#[cfg(feature = "mermaid")]
+fn by_hand(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    let mut n = 0usize;
+    while let Some(at) = [rest.find("<rect "), rest.find("<line ")].into_iter().flatten().min() {
+        let Some(end) = rest[at..].find('>').map(|e| at + e) else { break };
+        let tag = &rest[at..=end];
+        out.push_str(&rest[..at]);
+        match tag.strip_suffix("/>").and_then(|t| drawn(t, n)) {
+            Some(path) => out.push_str(&path),
+            None => out.push_str(tag),
+        }
+        n += 1;
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A `<rect` or `<line` tag, without its close, as a path the pen drew; None for one too small to show a wobble, or
+/// sized in other units.
+#[cfg(feature = "mermaid")]
+fn drawn(tag: &str, n: usize) -> Option<String> {
+    let line = tag.starts_with("<line ");
+    // The tag's own attributes, apart from the geometry the path replaces.
+    let mut kept = String::new();
+    let mut geometry = std::collections::HashMap::new();
+    let mut rest = &tag[6..];
+    while let Some((name, after)) = rest.split_once("=\"") {
+        let (value, after) = after.split_once('"')?;
+        let name = name.trim();
+        if ["x", "y", "width", "height", "rx", "ry", "x1", "y1", "x2", "y2"].contains(&name) {
+            geometry.insert(name, value.parse::<f64>().ok()?);
+        } else {
+            kept.push_str(&format!(" {name}=\"{value}\""));
+        }
+        rest = after;
+    }
+    let of = |k: &str| geometry.get(k).copied().unwrap_or(0.0);
+    let shape = if line {
+        crate::rough::polyline(&[(of("x1"), of("y1")), (of("x2"), of("y2"))], false)
+    } else {
+        let (w, h) = (of("width"), of("height"));
+        if w < 14.0 || h < 14.0 {
+            return None;
+        }
+        let rx = geometry.get("rx").copied().unwrap_or_else(|| of("ry"));
+        crate::rough::rect(of("x"), of("y"), w, h, rx, geometry.get("ry").copied().unwrap_or(rx))
+    };
+    let pen = crate::rough::Hand::new(&format!("mermaid{n}"), 1.0).line(&shape);
+    let d = crate::rough::d_of(&pen, 1.0);
+    Some(if line { format!("<path d=\"{d}\" fill=\"none\"{kept}/>") } else { format!("<path d=\"{d}Z\"{kept}/>") })
 }
 
 #[cfg(not(feature = "mermaid"))]

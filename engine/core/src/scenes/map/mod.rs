@@ -31,6 +31,10 @@ const BORDER: &str = "#3a4254";
 const BG: &str = "#07080c";
 const ACCENT: &str = "#7c8cff";
 const TEXT: &str = "#f2f4f8";
+/// The board's sea, land and coasts: chalk lines on the board rather than a navy panel.
+const BOARD_OCEAN: &str = "#1b1c18";
+const BOARD_LAND: &str = "#282923";
+const BOARD_COAST: &str = "#5c5b54";
 const TRACE_MIN: f64 = 20.0;
 const MIN_SPAN: f64 = 0.5;
 const POINT_SPAN: f64 = 8.0;
@@ -584,6 +588,11 @@ impl Refs for MapRefs<'_> {
     }
 }
 
+/// How much heavier what a step lights is drawn on the board, where nothing glows.
+fn heavier(e: Emphasis) -> f64 {
+    if crate::look::board() { 3.0 * e.glow } else { 0.0 }
+}
+
 fn default_tone(kind: Kind4) -> &'static str {
     match kind {
         Kind4::Line => "neutral",
@@ -787,7 +796,8 @@ impl DrawCtx<'_> {
     /// y1]` on the stage, or anywhere when that is unknown. Its filter region is those bounds and the reach of the
     /// blur, kept to the stage: the renderer's cost follows the region, not the element.
     fn glow(&self, e: Emphasis, scale: f64, bounds: Option<[f64; 4]>) -> String {
-        if e.glow <= 0.0 {
+        // Nothing glows on the board: what a step lights takes the light's colour or a heavier line.
+        if e.glow <= 0.0 || crate::look::board() {
             return String::new();
         }
         let id = format!("glow{}", self.defs.borrow().len());
@@ -847,9 +857,11 @@ impl SceneView for MapView {
         let appear = spring(f.frame - START, FPS, Spring::damping(18.0).with_stiffness(140.0)).min(1.0);
         let cx = DrawCtx { sf: &sf, focus: &focus, camera: cam, me: self, defs: Default::default() };
         let (w, h) = self.stage;
+        let board = crate::look::board();
+        let (ocean, land, coast) = if board { (BOARD_OCEAN, BOARD_LAND, BOARD_COAST) } else { (OCEAN, LAND, BORDER) };
         let mut body = format!("<rect width=\"{}\" height=\"{}\" fill=\"{BG}\"/>", n(w), n(h));
         body.push_str(&format!(
-            "<path d=\"{}\" fill=\"{OCEAN}\" stroke=\"{BORDER}\" stroke-width=\"1.5\"/>",
+            "<path d=\"{}\" fill=\"{ocean}\" stroke=\"{coast}\" stroke-width=\"1.5\"/>",
             self.sphere.svg(cam.k, cam.x, cam.y)
         ));
         for (code, path) in &self.land {
@@ -857,11 +869,11 @@ impl SceneView for MapView {
             let e = cx.light(&key);
             let mix = sf.tint(&key);
             let tone = mix.main_tone();
-            let fill = tone.map_or(LAND.to_string(), |t| format!("{}40", tone_color(t)));
+            let fill = tone.map_or(land.to_string(), |t| format!("{}40", tone_color(t)));
             let stroke = match tone {
                 Some(t) => tone_color(t),
                 None if e.glow > 0.0 => ACCENT,
-                None => BORDER,
+                None => coast,
             };
             let width = if tone.is_some() || e.glow > 0.0 { 2 } else { 1 };
             body.push_str(&format!(
@@ -880,10 +892,11 @@ impl SceneView for MapView {
             let e = cx.light(key);
             let (tone, dim) = cx.colour(key, item.tone.as_deref().unwrap_or("accent"));
             body.push_str(&format!(
-                "<path d=\"{}\" fill=\"{}40\" stroke=\"{}\" stroke-width=\"2.5\" stroke-linejoin=\"round\" opacity=\"{}\"{}/>",
+                "<path d=\"{}\" fill=\"{}40\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\" opacity=\"{}\"{}/>",
                 path.svg(cam.k, cam.x, cam.y),
                 tone_color(&tone),
                 tone_color(&tone),
+                n(2.5 + heavier(e)),
                 n(shown * e.opacity * dim),
                 cx.glow(e, cam.k, path.bounds().map(|b| cam.screen(b, 3.0)))
             ));
@@ -906,14 +919,18 @@ impl SceneView for MapView {
             let (tone, dim) = cx.colour(key, item.tone.as_deref().unwrap_or(default_tone(item.kind)));
             let color = tone_color(&tone);
             let projected = self.layout.proj.path(&Geom::Line(&path));
-            let d = projected.svg(cam.k, cam.x, cam.y);
+            let mut d = projected.svg(cam.k, cam.x, cam.y);
+            if board {
+                let line = crate::rough::Hand::new(key, 1.0).line(&crate::diagram::bez(&d));
+                d = crate::rough::d_of(&line, 1.0);
+            }
             if drawing && let Some(last) = path.last().and_then(|p| self.on_screen(cam, *p)) {
                 heads.push((last.0, last.1, color));
             }
             traces.insert(key.clone(), traced);
             body.push_str(&format!(
                 "<path d=\"{d}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"{}\"{}/>",
-                if item.kind == Kind4::Route { 4 } else { 3 },
+                n(if item.kind == Kind4::Route { 4.0 } else { 3.0 } + heavier(e)),
                 n((if drawing { 1.0 } else { shown }) * e.opacity * dim),
                 cx.glow(e, cam.k, projected.bounds().map(|b| cam.screen(b, 3.0)))
             ));
@@ -926,6 +943,9 @@ impl SceneView for MapView {
             ));
         }
         body.push_str(&self.labels(&cx, &traces));
+        if board {
+            body = crate::look::swap_markup(&body);
+        }
         let svg = format!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\"><defs>{}</defs>{body}</svg>",
             n(w),
@@ -1091,13 +1111,23 @@ impl MapView {
             }
             out.push_str(&format!("<g opacity=\"{}\"{}>", n(fade), cx.glow(e, 1.0, Some(glow_box))));
             if item.kind == Kind4::Place && item.dot {
-                out.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{DOT_RADIUS}\" fill=\"{color}\" stroke=\"{BG}\" stroke-width=\"3\"/>", n(anchor.0), n(anchor.1)));
+                out.push_str(&format!(
+                    "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{color}\" stroke=\"{BG}\" stroke-width=\"3\"/>",
+                    n(anchor.0),
+                    n(anchor.1),
+                    n(DOT_RADIUS + heavier(e))
+                ));
             }
             if let Some((x, y, _, h)) = spot.text_box {
                 let fill = if item.kind == Kind4::Place { TEXT } else { color };
                 let opacity = if changed { 0.35 + 0.65 * sf.t } else { 1.0 };
+                let (face, size) = if crate::look::board() {
+                    ("Caveat", LABEL_SIZE * f64::from(crate::look::HAND_SCALE))
+                } else {
+                    ("Inter Variable", LABEL_SIZE)
+                };
                 out.push_str(&format!(
-                    "<text x=\"{}\" y=\"{}\" dominant-baseline=\"central\" font-family=\"Inter Variable\" font-weight=\"{LABEL_WEIGHT}\" font-size=\"{LABEL_SIZE}\" fill=\"{fill}\" stroke=\"{BG}\" stroke-width=\"6\" stroke-linejoin=\"round\" paint-order=\"stroke\" opacity=\"{}\">{}</text>",
+                    "<text x=\"{}\" y=\"{}\" dominant-baseline=\"central\" font-family=\"{face}\" font-weight=\"{LABEL_WEIGHT}\" font-size=\"{size}\" fill=\"{fill}\" stroke=\"{BG}\" stroke-width=\"6\" stroke-linejoin=\"round\" paint-order=\"stroke\" opacity=\"{}\">{}</text>",
                     n(x),
                     n(y + h / 2.0),
                     n(opacity),

@@ -251,6 +251,8 @@ const PANEL: (f64, f64) = (150.0, 80.0);
 const EDGE: f64 = 6.0;
 /// The spacing of the points along an open line.
 const LINE_STEP: f64 = 20.0;
+/// The smallest side of an unfilled shape that words may stand inside.
+const HOLLOW: f64 = 150.0;
 
 pub fn svg_clutter(svg: &str) -> SvgClutter {
     let Ok(tree) = resvg::usvg::Tree::from_str(svg, &svg_options()) else { return SvgClutter::default() };
@@ -279,6 +281,33 @@ pub fn svg_clutter(svg: &str) -> SvgClutter {
     out
 }
 
+/// Points along a path's outline, curves and all.
+fn along(p: &resvg::usvg::Path, out: &mut Vec<(f64, f64)>) {
+    use resvg::usvg::tiny_skia_path::{PathSegment, Point};
+    let tf = p.abs_transform();
+    let at = |mut q: Point| {
+        tf.map_point(&mut q);
+        (f64::from(q.x), f64::from(q.y))
+    };
+    let mut path = kurbo::BezPath::new();
+    for seg in p.data().segments() {
+        match seg {
+            PathSegment::MoveTo(a) => path.move_to(at(a)),
+            PathSegment::LineTo(a) => path.line_to(at(a)),
+            PathSegment::QuadTo(a, b) => path.quad_to(at(a), at(b)),
+            PathSegment::CubicTo(a, b, c) => path.curve_to(at(a), at(b), at(c)),
+            PathSegment::Close => path.close_path(),
+        }
+    }
+    for seg in path.segments() {
+        let steps = (kurbo::ParamCurveArclen::arclen(&seg, 0.5) / LINE_STEP).ceil().max(1.0) as usize;
+        for i in 0..=steps {
+            let q = kurbo::ParamCurve::eval(&seg, i as f64 / steps as f64);
+            out.push((q.x, q.y));
+        }
+    }
+}
+
 fn clutter_of(group: &resvg::usvg::Group, out: &mut SvgClutter, closed: &mut Vec<(f64, f64, f64, f64)>) {
     use resvg::usvg::Node;
     use resvg::usvg::tiny_skia_path::PathSegment;
@@ -299,8 +328,14 @@ fn clutter_of(group: &resvg::usvg::Group, out: &mut SvgClutter, closed: &mut Vec
             Node::Path(p) if p.is_visible() => {
                 let Some(b) = p.abs_bounding_box().map(box_of) else { continue };
                 let open = p.fill().is_none() && !p.data().segments().any(|s| matches!(s, PathSegment::Close));
-                if !open {
+                // A big ring or frame with nothing inside it is only its line: words may stand within it.
+                let hollow = p.fill().is_none() && b.2 >= HOLLOW && b.3 >= HOLLOW;
+                if !open && !hollow {
                     closed.push(b);
+                    continue;
+                }
+                if hollow {
+                    along(p, &mut out.lines);
                     continue;
                 }
                 let tf = p.abs_transform();

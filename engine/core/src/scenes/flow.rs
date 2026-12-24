@@ -31,6 +31,9 @@ const CHIP_ICON: f64 = 19.0 + 8.0;
 const PAYLOAD_PAD: f64 = 52.0;
 const HEADLINE_PAD: f64 = 64.0;
 const STRIP_SHARE: f64 = 0.4;
+/// The board lets a short value be written large, and ends its panel under it.
+const BOARD_PAYLOAD_FONT: f64 = 40.0;
+const BOARD_CARD_MIN: f64 = 240.0;
 const TRANSITION: f64 = 14.0;
 const ROWS_START: f64 = 4.0;
 const ROWS_END: f64 = 16.0;
@@ -204,9 +207,22 @@ fn card(action: &str, payload: Option<&str>, input: &SceneInput, width: f64, hei
         .get(&format!("{language}\n{text}"))
         .cloned()
         .unwrap_or_else(|| lines.iter().map(|l| vec![(l.clone(), plain.clone())]).collect());
-    Card::Payload {
-        lines: fit_lines(&lines, &Slot::named("payload", width - 2.0 * PAYLOAD_PAD), height - 48.0),
-        tokens,
+    let mut slot = Slot::named("payload", width - 2.0 * PAYLOAD_PAD);
+    if crate::look::board() {
+        slot.size = BOARD_PAYLOAD_FONT;
+    }
+    Card::Payload { lines: fit_lines(&lines, &slot, height - 48.0), tokens }
+}
+
+/// How tall a card's content is, with room around it.
+fn content_height(card: &Card) -> f64 {
+    let around = 96.0;
+    match card {
+        Card::Payload { lines, tokens } => lines.size * 1.5 * tokens.len() as f64 + around,
+        Card::Headline(fit) => f64::from(fit_height(fit, LineHeight::Fit)) + around,
+        Card::Code { rows, lines, .. } => {
+            f64::from(CODE_BAR_H + 2.0 * CODE_PAD) + rows.len() as f64 * lines.size * lines.line_height
+        }
     }
 }
 
@@ -278,6 +294,12 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     }
     let intro_text = scene.title.clone().unwrap_or_else(|| format!("{} steps", scene.steps.len()));
     let intro = card(&intro_text, None, input, panel_w, card_h);
+    // One height for every step, so the panel does not jump as the request moves on.
+    let card_h = if crate::look::board() {
+        cards.iter().chain([&intro]).map(content_height).fold(BOARD_CARD_MIN, f64::max).min(card_h)
+    } else {
+        card_h
+    };
     Ok(Box::new(FlowView {
         shell: Shell::new(input.scene),
         steps: scene.steps,
@@ -557,10 +579,13 @@ impl SceneView for FlowView {
                 dl.group(|dl| {
                     dl.translate(1.0, top + 1.0);
                     let (iw, ih) = (w - 2.0, card_h - 2.0);
-                    dl.group(|dl| {
-                        dl.fade(0.7);
-                        dl.fill_rect(0.0, 0.0, iw * progress as f32, 4.0, ACCENT);
-                    });
+                    // Drawn by hand along the card's edge it would read as a second, slipped border.
+                    if !crate::look::board() {
+                        dl.group(|dl| {
+                            dl.fade(0.7);
+                            dl.fill_rect(0.0, 0.0, iw * progress as f32, 4.0, ACCENT);
+                        });
+                    }
                     match cur {
                         None => self.payload(dl, &self.intro, iw, ih),
                         Some(k) => {

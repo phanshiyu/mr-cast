@@ -8,6 +8,7 @@ use super::layout::{
 use super::{ChartScene, Ctx, hex_alpha, label_color, series_tone, slice_color, tone_color, value_emphasis};
 use crate::anim::{CLAMP, Spring, interpolate, spring};
 use crate::chrome::fittext::{Align, TextOpts, draw_fit};
+use crate::chrome::marks::shade;
 use crate::color::Color;
 use crate::display::{BoxStyle, DisplayList, Paint, Shadow};
 use crate::text::{Face, Style, baseline_in};
@@ -96,7 +97,11 @@ impl Rows {
                         }
                         dl.rect(bx, by, bw, bh, style);
                         let radii = if last { [3.0, 10.0, 10.0, 3.0] } else { [3.0; 4] };
-                        if let Some(path) = rrect(bx, by, bw, bh, radii) {
+                        if crate::look::board() {
+                            if let Some(path) = rrect(bx, by, bw, bh, radii) {
+                                shade(dl, &path, color, s, &[]);
+                            }
+                        } else if let Some(path) = rrect(bx, by, bw, bh, radii) {
                             let paint = Paint::Linear {
                                 start: (bx, 0.0),
                                 end: (bx + bw, 0.0),
@@ -104,7 +109,7 @@ impl Rows {
                             };
                             dl.path(path, Some(paint), None);
                         }
-                        if bw > 2.0 && bh > 2.0 {
+                        if bw > 2.0 && bh > 2.0 && !crate::look::board() {
                             dl.fill_rect(bx + 3.0, by, bw - 6.0, 1.0, Color::rgba8(255, 255, 255, 0.25));
                         }
                         if last {

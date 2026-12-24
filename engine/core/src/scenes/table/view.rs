@@ -160,6 +160,8 @@ fn draw_row(dl: &mut DisplayList, t: &TableDraw, index: usize) {
     let opacity = land * shown * emphasis.opacity * mix.dim_opacity() * if removed { 0.85 } else { 1.0 };
     let glow_blur = (26.0 * flash + 34.0 * emphasis.glow) as f32;
     let glow_color = tone.map_or(ACCENT, |(c, _, _)| c);
+    // A green line round a row or a cell of another tone muddies it, so the board lights it in that tone.
+    let lit_in = tone.map(|t| t.0).or_else(|| tinted.as_deref().map(tone_color)).filter(|_| crate::look::board());
 
     dl.save();
     dl.translate(0.0, y);
@@ -208,14 +210,15 @@ fn draw_row(dl: &mut DisplayList, t: &TableDraw, index: usize) {
     }
     if emphasis.glow > 0.0 {
         let g = emphasis.glow as f32;
+        let own = lit_in;
         dl.rect(
             0.0,
             0.0,
             w,
             h,
-            BoxStyle::fill(Color::rgba8(124, 140, 255, 0.1 * g))
+            BoxStyle::fill(own.map_or(Color::rgba8(124, 140, 255, 0.1 * g), |c| c.alpha(0.1 * g)))
                 .radius(14.0)
-                .border(hex_alpha(ACCENT, (g * 160.0).round() as u32), 2.0),
+                .border(hex_alpha(own.unwrap_or(ACCENT), (g * 160.0).round() as u32), 2.0),
         );
     }
     if emphasis.bar > 0.0 {
@@ -241,7 +244,7 @@ fn draw_row(dl: &mut DisplayList, t: &TableDraw, index: usize) {
                 h - 8.0,
                 BoxStyle::fill(Color::rgba8(124, 140, 255, 0.16 * g))
                     .radius(10.0)
-                    .border(hex_alpha(ACCENT, (g as f64 * 200.0).round() as u32), 2.0)
+                    .border(hex_alpha(lit_in.unwrap_or(ACCENT), (g as f64 * 200.0).round() as u32), 2.0)
                     .shadow(Shadow::new(0.0, 0.0, 28.0 * g, ACCENT_GLOW)),
             );
         }

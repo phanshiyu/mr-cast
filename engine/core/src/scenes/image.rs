@@ -132,6 +132,9 @@ fn region_on_screen(l: &Layout, c: &Camera, r: [f64; 4]) -> Box4 {
     Box4 { x: a.0, y: a.1, w: e.0 - a.0, h: e.1 - a.1 }
 }
 
+/// How far past a region a ring drawn round it goes.
+const RING_REACH: f64 = 26.0;
+
 pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let scene: ImageScene = parse(input)?;
     let shell = Shell::new(input.scene);
@@ -337,9 +340,22 @@ impl SceneView for ImageView {
                         let tw = label.lines.iter().map(|ln| drawn_width(label, ln, None)).fold(0.0, f32::max);
                         let th = fit_height(label, LineHeight::Fit);
                         let (bw, bh) = (tw + 28.0, th + 12.0);
-                        let by = if at.y > 60.0 { y - 10.0 - bh } else { y + h + 10.0 };
+                        let (above, below) = (y - 10.0 - bh, y + h + 10.0);
                         // Over the region's left edge, kept inside the picture's frame.
                         let lx = (x - 3.0).min(ax + aw - bw).max(ax);
+                        // By hand a ring goes round a region loosely: the label takes the side no other region's ring
+                        // reaches into.
+                        let crowded = |top: f32| {
+                            crate::look::board()
+                                && regions.iter().any(|(other, o, _)| {
+                                    other.id != r.id
+                                        && f64::from(lx) < o.x + o.w + RING_REACH
+                                        && f64::from(lx + bw) > o.x - RING_REACH
+                                        && f64::from(top) < o.y + o.h + RING_REACH
+                                        && f64::from(top + bh) > o.y - RING_REACH
+                                })
+                        };
+                        let by = if at.y <= 60.0 || (crowded(above) && !crowded(below)) { below } else { above };
                         dl.rect(lx, by, bw, bh, BoxStyle::fill(ACCENT).radius(10.0));
                         draw_fit(dl, label, lx + 14.0, by + 6.0, TextOpts::new(BG));
                     }

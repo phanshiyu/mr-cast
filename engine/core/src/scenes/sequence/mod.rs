@@ -13,7 +13,7 @@ use crate::chrome::backdrop;
 use crate::chrome::callout::header_box;
 use crate::chrome::fittext::{Align as TextAlign, TextOpts, draw_fit};
 use crate::chrome::marks::badge_words;
-use crate::chrome::marks::{EMPHASIS, EMPHASIS_GLOW, badges_of, draw_corner_badges};
+use crate::chrome::marks::{EMPHASIS, EMPHASIS_GLOW, badges_of, draw_corner_badges, label_ground};
 use crate::chrome::nodecard::{self, CardSize, Node, node_mark, strike_with};
 use crate::chrome::shell::Shell;
 use crate::color::Color;
@@ -173,6 +173,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
                     o.iter().map(|b| if b.y >= layout.lifeline_top { b.translate(0.0, -stop) } else { *b }).collect()
                 }),
                 lines: Vec::new(),
+                texts: Vec::new(),
             };
             MarkTargets { shifts: on_messages[k], ..stage.targets(&moved, box_size) }
         })
@@ -351,7 +352,7 @@ fn draw_label(dl: &mut DisplayList, m: &PlacedMessage, appear: f64, current: boo
         dl.fade(appear as f32);
         dl.translate(label.x as f32, label.y as f32);
         dl.scale_about((0.94 + 0.06 * appear) as f32, 0.0, 0.0);
-        dl.rect(ox, oy, w, h, style);
+        dl.rect(ox, oy, w, h, label_ground(style));
         let align = match label.align {
             Align::Center => TextAlign::Center,
             Align::Left => TextAlign::Left,

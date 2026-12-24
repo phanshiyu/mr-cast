@@ -36,6 +36,8 @@ use std::sync::Arc;
 const STEP_FADE: f64 = 14.0;
 const VISITED_OPACITY: f64 = 0.6;
 const DIM_OPACITY: f64 = 0.3;
+/// Chalk at that share is too faint to read on the board.
+const BOARD_DIM_OPACITY: f64 = 0.45;
 
 const SIGN_W: f32 = 26.0;
 /// The narrowest line number column, with one number per row (split, or a source snippet) and with two (morph).
@@ -677,6 +679,22 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
             .collect();
         o
     });
+    let row_h = js_round(font * 1.65);
+    // On the board a panel ends under its last line: an empty frame below it looks unfinished. Beside an output or a
+    // diagram, both are as tall as the taller.
+    let panel_h = if crate::look::board() {
+        let pad = 2.0 * f64::from(PANEL_PAD);
+        let code = slots.len() as f64 * row_h + pad;
+        let printed = output
+            .as_ref()
+            .and_then(|o| o.lines.last())
+            .map_or(0.0, |l| f64::from(l.2 + l.3) + f64::from(OUTPUT_PAD.1) + f64::from(OUTPUT_CHROME_H));
+        let diagram = steps.as_ref().map_or(0.0, |s| s.height + flow_block);
+        let beside = callout.as_ref().filter(|c| c.at == CalloutAt::Beside).map_or(0.0, |c| f64::from(c.height));
+        code.max(printed).max(diagram).max(beside).min(panel_h)
+    } else {
+        panel_h
+    };
     let mut view = CodeView {
         typing,
         output,
@@ -697,7 +715,7 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
         step_count,
         stepped,
         font: font as f32,
-        row_h: js_round(font * 1.65) as f32,
+        row_h: row_h as f32,
         panel_w: panel_w as f32,
         panel_h: panel_h as f32,
         viewport_h: panel_h as f32 - PANEL_PAD * 2.0,
@@ -1282,7 +1300,8 @@ impl SceneView for CodeView {
                         }
                         let now = s.step.map_or(0.0, reached);
                         let passed = s.step.map_or(0.0, |k| reached(k + 1));
-                        let opacity = 1.0 - (1.0 - DIM_OPACITY) * (dim - now) - (1.0 - VISITED_OPACITY) * passed;
+                        let unfocused = if crate::look::board() { BOARD_DIM_OPACITY } else { DIM_OPACITY };
+                        let opacity = 1.0 - (1.0 - unfocused) * (dim - now) - (1.0 - VISITED_OPACITY) * passed;
                         let bar = now - 0.7 * passed;
                         let glow = now - passed;
                         dl.group(|dl| {
@@ -1531,7 +1550,9 @@ impl CodeView {
             dl.push_clip(x, 0.0, w, height, 16.0);
             dl.fill_rect(x, 0.0, w, OUTPUT_CHROME_H, Color::css("#171a23"));
             dl.fill_rect(x, OUTPUT_CHROME_H - 1.0, w, 1.0, BORDER);
-            for (j, c) in ["#ff5f57", "#febc2e", "#28c840"].iter().enumerate() {
+            // As the terminal scene: on the board it is a snippet of the real thing, not an app window.
+            let buttons: &[&str] = if crate::look::board() { &[] } else { &["#ff5f57", "#febc2e", "#28c840"] };
+            for (j, c) in buttons.iter().enumerate() {
                 dl.rect(
                     x + 20.0 + j as f32 * 21.0,
                     OUTPUT_CHROME_H / 2.0 - 6.0,

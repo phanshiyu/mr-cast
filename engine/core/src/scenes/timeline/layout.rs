@@ -12,6 +12,8 @@ const BOX_PAD_Y: f64 = 12.0;
 const BOX_MAX_W: f64 = 330.0;
 const BOX_MIN_W: f64 = 120.0;
 const BOX_GAP: f64 = 14.0;
+/// Borders drawn by hand stray, so on the board cards stand further apart.
+const BOARD_BOX_GAP: f64 = 24.0;
 const SIDE_PAD: f64 = 40.0;
 /// Space between the axis and the row of event cards, crossed by each event's stem.
 const STEM_MIN: f64 = 34.0;
@@ -215,7 +217,8 @@ pub fn layout_timeline(
         .collect();
     // One row of cards above the axis while their narrowest widths fit; else every other event's card goes below it.
     let n = order.len();
-    let fits_one_row = n as f64 * BOX_MIN_W + BOX_GAP * (n as f64 - 1.0) <= width;
+    let gap = if crate::look::board() { BOARD_BOX_GAP } else { BOX_GAP };
+    let fits_one_row = n as f64 * BOX_MIN_W + gap * (n as f64 - 1.0) <= width;
     let rows: Vec<Vec<usize>> = if fits_one_row {
         vec![(0..n).collect()]
     } else {
@@ -227,7 +230,7 @@ pub fn layout_timeline(
         .map(|members| {
             let widths = cap_widths(
                 &members.iter().map(|&i| wanted[i]).collect::<Vec<_>>(),
-                width - BOX_GAP * (members.len().saturating_sub(1)) as f64,
+                width - gap * (members.len().saturating_sub(1)) as f64,
             );
             let cards: Vec<Card> = members
                 .iter()
@@ -246,7 +249,7 @@ pub fn layout_timeline(
                 })
                 .collect();
             // The cards in the events' order, each as near its event as the cards beside it allow.
-            let lefts = pack_row(&cards.iter().map(|c| (cx[c.i] - c.w / 2.0, c.w)).collect::<Vec<_>>(), BOX_GAP, width);
+            let lefts = pack_row(&cards.iter().map(|c| (cx[c.i] - c.w / 2.0, c.w)).collect::<Vec<_>>(), gap, width);
             let anchors: Vec<f64> = cards
                 .iter()
                 .enumerate()

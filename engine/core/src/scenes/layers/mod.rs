@@ -362,11 +362,44 @@ impl SceneView for View {
                 .map(|(i, _)| 1.0 - 1.0f64.min((p - i as f64).abs() * 1.6))
                 .fold(0.0, f64::max)
         };
+        // On the board what the request never reaches stays dim even while a step speaks of it, and the light goes to
+        // where the request stops. A band none of whose cards is reached is as unreached as they are.
+        let stopped = skip.is_some() && crate::look::board();
+        let unreached: HashSet<String> = if stopped {
+            let bands = layout.layers.iter().filter(|l| {
+                !l.items.is_empty()
+                    && l.items.iter().all(|it| skipped.iter().any(|k| k.as_str() == format!("i:{}", it.node.id)))
+            });
+            bands.map(|l| format!("l:{}", l.layer.id)).collect()
+        } else {
+            HashSet::new()
+        };
+        let stop: Vec<String> =
+            visits.get(self.route.turn.max(0) as usize).filter(|_| stopped).map_or_else(Vec::new, |v| {
+                let band = layout
+                    .layers
+                    .iter()
+                    .find(|l| l.items.iter().any(|it| v.key == format!("i:{}", it.node.id)))
+                    .map(|l| format!("l:{}", l.layer.id));
+                std::iter::once(v.key.clone()).chain(band).collect()
+            });
+        let moved = if stopped {
+            skipped.iter().copied().chain(&unreached).map(|k| spot.emphasis(k).glow).fold(0.0, f64::max)
+        } else {
+            0.0
+        };
         let emphasis = |key: &str| -> Emphasis {
             let own = spot.emphasis(key);
             let at = here(key);
             let e = if at > 0.0 { brighter(own, Emphasis { opacity: 1.0, bar: at, glow: at }) } else { own };
-            if skipped.iter().any(|k| k.as_str() == key) { Emphasis { opacity: e.opacity * skip_fade, ..e } } else { e }
+            if skipped.iter().any(|k| k.as_str() == key) || unreached.contains(key) {
+                let e = Emphasis { opacity: e.opacity * skip_fade, ..e };
+                if stopped { Emphasis { bar: 0.0, glow: 0.0, ..e } } else { e }
+            } else if moved > 0.0 && stop.iter().any(|k| k == key) {
+                brighter(e, Emphasis { opacity: 1.0, bar: moved, glow: moved })
+            } else {
+                e
+            }
         };
         // An item is at least as bright as its own band, so focusing a layer lights what is in it, unless the
         // request never reached it.

@@ -121,7 +121,7 @@ pub fn draw(dl: &mut DisplayList, name: &str, x: f32, y: f32, size: f32, color: 
     let stroke_width = if board { stroke_width.max(2.4) } else { stroke_width };
     for p in paths(name).iter() {
         let p = if board { by_hand(p, name, f64::from(size) / 24.0).unwrap_or_else(|| p.clone()) } else { p.clone() };
-        dl.path(p, None, Some(Stroke::solid(color, stroke_width).rounded()));
+        dl.penned(|dl| dl.path(p, None, Some(Stroke::solid(color, stroke_width).rounded())));
     }
     dl.restore();
 }

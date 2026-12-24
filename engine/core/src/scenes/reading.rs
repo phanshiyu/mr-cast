@@ -20,6 +20,8 @@ use serde_json::Value;
 const START: f64 = 12.0;
 const READ_FIRST_MAX: usize = 6;
 const MAX_FONT: i32 = 30;
+/// The board writes a short list larger.
+const BOARD_MAX_FONT: i32 = 36;
 const LINE_HEIGHT: f64 = 1.3;
 const NUMBER_W: f64 = 52.0;
 const ROW_PAD_X: f64 = 22.0;
@@ -229,14 +231,17 @@ fn attempt(shown: &[Item], width: f64, font: f64) -> Layout {
     let flag_font = js_round(font * 0.76);
     let why_font = js_round(font * 0.72);
     let pad = js_round(font * 0.5);
+    let board = crate::look::board();
     let where_x = ROW_PAD_X + NUMBER_W + COL_GAP;
     let weight = Slot::named("findingWhere", 0.0).weight;
     let widest = shown
         .iter()
         .map(|i| measure(&format!("{}{}", i.place, also_text(i)), &Font::new(Family::Mono, weight, where_font)))
         .fold(0.0, f64::max);
-    let where_w = widest.min((width - where_x) * WHERE_SHARE).ceil();
-    let check_x = where_x + where_w + COL_GAP;
+    // By hand, a column of paths of every length reads as ragged, so each path goes under its item.
+    let where_w = if board { width - where_x - ROW_PAD_X } else { widest.min((width - where_x) * WHERE_SHARE).ceil() };
+    let where_font = if board { why_font } else { where_font };
+    let check_x = if board { where_x } else { where_x + where_w + COL_GAP };
     let check_w = width - check_x - ROW_PAD_X;
     let mut y = HEAD_H;
     let rows = shown
@@ -263,7 +268,7 @@ fn attempt(shown: &[Item], width: f64, font: f64) -> Layout {
             let right = check.lines.len().max(1) as f64 * line_height
                 + why.as_ref().map_or(0.0, |w| WHY_GAP + w.height)
                 + flag.as_ref().map_or(0.0, |f| 6.0 + f.height);
-            let h = left.max(right) + 2.0 * pad;
+            let h = if board { right + WHY_GAP + left } else { left.max(right) } + 2.0 * pad;
             let row = Placed { index, y, h, place, explained, check, why, flag };
             y += h + ROW_GAP;
             row
@@ -288,7 +293,8 @@ fn layout(order: &Order, width: f64, height: f64) -> Layout {
             })
     };
     let mut last = attempt(shown, width, min as f64);
-    for font in (min..=MAX_FONT).rev() {
+    let max = if crate::look::board() && shown.len() <= 4 { BOARD_MAX_FONT } else { MAX_FONT };
+    for font in (min..=max).rev() {
         last = attempt(shown, width, font as f64);
         if fits(&last) {
             break;
@@ -314,6 +320,8 @@ struct ReadingView {
     layout: Option<Layout>,
     items: Vec<Option<Finding>>,
     box_w: f32,
+    /// Where the list starts: on the board it sits in the middle of its space.
+    top: f32,
 }
 
 pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
@@ -322,7 +330,14 @@ pub fn prepare(input: &SceneInput) -> Result<Box<dyn SceneView>, String> {
     let order = reading_order(input);
     let items = order.as_ref().map(|o| o.read_first.iter().map(|i| i.finding.clone()).collect()).unwrap_or_default();
     let layout = order.as_ref().map(|o| layout(o, bw, bh));
-    Ok(Box::new(ReadingView { shell: Shell::new(input.scene), layout, items, box_w: bw as f32 }))
+    let top = match &layout {
+        Some(l) if crate::look::board() => {
+            let more = if l.more_to_read > 0 || l.routine > 0 { MORE_H } else { 0.0 };
+            ((bh - l.height - more) / 2.0).max(0.0)
+        }
+        _ => 0.0,
+    };
+    Ok(Box::new(ReadingView { shell: Shell::new(input.scene), layout, items, box_w: bw as f32, top: top as f32 }))
 }
 
 impl ReadingView {
@@ -365,17 +380,24 @@ impl ReadingView {
                 cy + (NUMBER_W as f32 - nl) / 2.0 + baseline_in(Face::Mono, 24.0, nl),
                 ink,
             );
-            let mut ly =
-                y + (h - row.place.height as f32 - row.explained.as_ref().map_or(0.0, |e| e.height as f32 + 4.0)) / 2.0;
-            ly += draw_fit(dl, &row.place, l.where_x as f32, ly, TextOpts::new(TEXT));
-            if let Some(e) = &row.explained {
-                draw_fit(dl, e, l.where_x as f32, ly + 4.0, TextOpts::new(MUTED));
+            let under = crate::look::board();
+            let place_h = row.place.height as f32 + row.explained.as_ref().map_or(0.0, |e| e.height as f32 + 4.0);
+            let place = |dl: &mut DisplayList, mut ly: f32| {
+                ly += draw_fit(dl, &row.place, l.where_x as f32, ly, TextOpts::new(if under { MUTED } else { TEXT }));
+                if let Some(e) = &row.explained {
+                    draw_fit(dl, e, l.where_x as f32, ly + 4.0, TextOpts::new(MUTED));
+                }
+            };
+            if !under {
+                place(dl, y + (h - place_h) / 2.0);
             }
+            let below = if under { WHY_GAP as f32 + place_h } else { 0.0 };
             let lines = row.check.lines.len().max(1) as f64;
             let mut cy = y
                 + (h - (lines * l.line_height) as f32
                     - row.why.as_ref().map_or(0.0, |w| (WHY_GAP + w.height) as f32)
-                    - row.flag.as_ref().map_or(0.0, |f| (6.0 + f.height) as f32))
+                    - row.flag.as_ref().map_or(0.0, |f| (6.0 + f.height) as f32)
+                    - below)
                     / 2.0;
             let lh = LineHeight::Times((l.line_height / row.check.size) as f32);
             draw_fit(dl, &row.check, l.check_x as f32, cy, TextOpts::new(TEXT).line_height(lh));
@@ -386,6 +408,10 @@ impl ReadingView {
             }
             if let Some(f) = &row.flag {
                 draw_fit(dl, f, l.check_x as f32, cy + 6.0, TextOpts::new(ink));
+                cy += 6.0 + f.height as f32;
+            }
+            if under {
+                place(dl, cy + WHY_GAP as f32);
             }
         });
     }
@@ -395,6 +421,7 @@ impl SceneView for ReadingView {
     fn draw(&self, f: &Frame, dl: &mut DisplayList) {
         self.shell.draw(dl, f.frame, f.duration, None, |dl, _bx| {
             let Some(l) = &self.layout else { return };
+            dl.translate(0.0, self.top);
             let n = l.rows.len() as f64;
             let stagger = 8f64.min((build_frames("reading") - START - 14.0) / (n - 1.0).max(1.0));
             let more_at = START + n * stagger;

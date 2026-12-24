@@ -124,6 +124,8 @@ pub struct LayoutBoxes {
     pub boxes: Vec<(String, Bx)>,
     pub obstacles: Option<Vec<Bx>>,
     pub lines: Vec<Pt>,
+    /// The words a cross goes round, where the layout knows them.
+    pub texts: Vec<Bx>,
 }
 
 impl LayoutBoxes {
@@ -154,6 +156,7 @@ impl Stage {
         MarkTargets {
             boxes: l.boxes.iter().map(|(k, b)| (k.clone(), self.place(b))).collect(),
             obstacles: l.obstacles.as_ref().map(|o| o.iter().map(|b| self.place(b)).collect()),
+            texts: l.texts.iter().map(|b| self.place(b)).collect(),
             lines: l
                 .lines
                 .iter()
@@ -798,7 +801,7 @@ fn draw_pen(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], color: C
         if p > 0.0
             && let Some(path) = pressed(s, p, PEN)
         {
-            dl.path(path, Some(color.into()), None);
+            dl.penned(|dl| dl.path(path, Some(color.into()), None));
         }
     }
 }
@@ -873,7 +876,7 @@ fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], widt
         if p < 1.0 {
             st.dash = Some(((len * p).max(0.01) as f32, (len * 2.0) as f32));
         }
-        dl.path(path, None, Some(st));
+        dl.penned(|dl| dl.path(path, None, Some(st)));
     }
 }
 
@@ -959,18 +962,14 @@ fn covers(note: &Bx, obstacles: &[Bx]) -> bool {
     covered(note, obstacles) > COVER_SHARE * note.width * note.height
 }
 
-/// The words a cross on `target` goes round: a box's labels, one above another. Words side by side, as a table's row
-/// has in each column, are struck through whole, and so are words that are themselves what is crossed out.
+/// The words a cross on `target` goes round, so each stays readable: a box's labels, or each column's words of a
+/// table's row. Words that are themselves what is crossed out are struck through.
 fn labels_in(target: &Bx, texts: &[Bx]) -> Vec<Bx> {
     let area = target.width * target.height;
     let inside: Vec<&Bx> = texts
         .iter()
         .filter(|t| overlap(t, target) > 0.9 * t.width * t.height && t.width * t.height < 0.6 * area)
         .collect();
-    let beside = |a: &Bx, b: &Bx| a.right() <= b.x || b.right() <= a.x;
-    if inside.iter().any(|a| inside.iter().any(|b| beside(a, b))) {
-        return Vec::new();
-    }
     // Each hole is as tall as the letters, not their line, so the cross still reads as one.
     inside.iter().map(|t| Bx::new(t.x - 3.0, t.y + 0.2 * t.height, t.width + 6.0, 0.6 * t.height)).collect()
 }

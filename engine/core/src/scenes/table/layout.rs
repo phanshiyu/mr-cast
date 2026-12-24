@@ -409,6 +409,7 @@ pub fn table_boxes(layout: &Layout) -> LayoutBoxes {
         }
     }
     let mut obstacles = vec![Bx::new(0.0, 0.0, layout.width, HEADER_H)];
+    out.texts.clone_from(&cells);
     obstacles.extend(cells);
     out.obstacles = Some(obstacles);
     out
