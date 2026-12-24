@@ -26,6 +26,8 @@ export interface VideoPlayerProps {
   playbackRate: number;
   /** Drawn over the video only in full screen, where the page around it is hidden: the subtitles. */
   fullscreenOverlay?: ReactNode;
+  /** The keys the page answers to, listed behind the `?` in the control bar. */
+  help?: ReactNode;
   /** Drawn over the video, inside the box that goes full screen: the end card. */
   children?: ReactNode;
 }

@@ -1,32 +1,4 @@
-import {
-  ArrowRightLeft,
-  Brackets,
-  ChartColumn,
-  ChartGantt,
-  ChartSpline,
-  CircleDot,
-  Columns2,
-  SquareTerminal,
-  FolderTree,
-  Code2,
-  Earth,
-  FlaskConical,
-  Image as ImageIcon,
-  Shapes,
-  GitBranch,
-  Layers,
-  ListChecks,
-  MemoryStick,
-  MessageCircleWarning,
-  Network,
-  PenTool,
-  Play,
-  Sheet,
-  Table2,
-  Type,
-  Workflow,
-  type LucideIcon,
-} from 'lucide-react';
+import { Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sceneChapter } from '../shared/chapters.mjs';
 import { loadWorld, needsWorld } from '../shared/map.mjs';
@@ -38,7 +10,7 @@ import { GuidePanel } from './GuidePanel';
 import { ReadingPanel } from './ReadingPanel';
 import { guidePanel, sceneQuestions } from '../shared/guide.mjs';
 import { readingOrder } from '../shared/reading.mjs';
-import type { HunkMap, ImageManifest, Plan, Scene, Voiceover, WalkthroughProps } from './types';
+import type { HunkMap, ImageManifest, Plan, Voiceover, WalkthroughProps } from './types';
 import type { SpokenSegment } from '../shared/timing.mjs';
 import { captionPage } from './utils/captions';
 import { CanvasPlayer } from './player/CanvasPlayer';
@@ -76,33 +48,6 @@ type LoadState =
     };
 
 type Tab = 'video' | 'plan';
-
-const typeIcon: Record<Scene['type'], LucideIcon> = {
-  text: Type,
-  graph: Network,
-  code: Code2,
-  flow: Workflow,
-  sequence: ArrowRightLeft,
-  er: Table2,
-  state: CircleDot,
-  mermaid: Shapes,
-  tests: FlaskConical,
-  table: Sheet,
-  chart: ChartColumn,
-  timeline: ChartGantt,
-  files: FolderTree,
-  review: MessageCircleWarning,
-  reading: ListChecks,
-  compare: Columns2,
-  terminal: SquareTerminal,
-  layers: Layers,
-  array: Brackets,
-  memory: MemoryStick,
-  svg: PenTool,
-  plot: ChartSpline,
-  map: Earth,
-  image: ImageIcon,
-};
 
 class DataError extends Error {
   constructor(
@@ -330,7 +275,8 @@ export const App: React.FC = () => {
         : null,
     [shown, branchVideo, ready?.settings?.audience],
   );
-  const [guideOpen, setGuideOpen] = useState(true);
+  // Closed until asked for: open, it repeats what the video says and doubles the page's height.
+  const [guideOpen, setGuideOpen] = useState(false);
   const guideRef = useRef<HTMLElement>(null);
   const showGuideRef = useRef<HTMLButtonElement>(null);
   /** Shows or hides the guide; focus inside the panel moves to the button that brings it back, not to the page. */
@@ -404,18 +350,20 @@ export const App: React.FC = () => {
   }, [current]);
 
   if (state.status === 'loading') {
-    return <div className="flex h-screen items-center justify-center text-sm text-slate-400">Loading walkthrough…</div>;
+    return (
+      <div className="flex h-screen items-center justify-center text-sm text-chalk-muted">Loading walkthrough…</div>
+    );
   }
   if (voicing) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-2 p-8 text-center" aria-live="polite">
         {disconnected ? (
-          <div className="mb-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs text-amber-200">
+          <div className="mb-2 rounded-sm border border-warn/30 bg-warn/10 px-3 py-1 text-xs text-warn">
             Disconnected from mr-cast, live reload is off
           </div>
         ) : null}
-        <div className="text-base text-slate-200">Making the voice-over…</div>
-        <div className="text-sm text-slate-400">
+        <div className="text-base">Making the voice-over…</div>
+        <div className="text-sm text-chalk-muted">
           The video starts here once every scene is voiced. The terminal shows how far it is.
         </div>
       </div>
@@ -424,15 +372,13 @@ export const App: React.FC = () => {
   if (state.status === 'error') {
     return (
       <div className="flex h-screen items-center justify-center p-8">
-        <div className="max-w-xl rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-slate-100">
-          <div className="text-xs font-semibold uppercase tracking-widest text-rose-300">
-            Could not load {state.file}
-          </div>
-          <pre className="mt-3 whitespace-pre-wrap font-mono text-sm text-rose-100/90">{state.message}</pre>
+        <div className="max-w-xl rounded-lg border border-warn/30 bg-warn/10 p-6">
+          <div className="text-xs font-semibold uppercase tracking-widest text-warn">Could not load {state.file}</div>
+          <pre className="mt-3 whitespace-pre-wrap font-mono text-sm">{state.message}</pre>
           <button
             type="button"
             onClick={() => void reload()}
-            className="mt-5 rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20"
+            className="mt-5 rounded-sm bg-chalk/10 px-4 py-2 text-sm hover:bg-chalk/20"
           >
             Retry
           </button>
@@ -444,7 +390,7 @@ export const App: React.FC = () => {
   const { meta, plan, settings } = state;
   const branch = meta?.branch ?? meta?.head;
   const disconnectedNote = disconnected ? (
-    <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-amber-200" role="status">
+    <span className="rounded-sm border border-warn/30 bg-warn/10 px-3 py-1 text-warn" role="status">
       Disconnected from mr-cast, live reload is off
     </span>
   ) : null;
@@ -486,13 +432,21 @@ export const App: React.FC = () => {
     playbackRate: rate,
   };
 
+  const many = chapters.length > 1;
+  // The run's branch and base, unless the subtitle already names the branch.
+  const branchLine =
+    branch && !storyboard.subtitle?.includes(branch) ? `${branch}${meta?.base ? ` → ${meta.base}` : ''}` : null;
+  // On a wide screen the chapter list stands left of the video; below it follows the subtitles.
+  const column = many ? 'lg:col-start-2' : 'mx-auto w-full max-w-6xl';
+  const endCard = Boolean(meta?.quick && ended);
+
   return (
     <Backdrop>
       {plan ? <Tabs tab={view} onChange={switchTab} /> : null}
       {view === 'plan' ? floatingNote : null}
       {view === 'plan' ? planView : null}
       <div className={view === 'video' ? 'flex flex-1 flex-col' : 'hidden'}>
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 px-6 py-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-chalk/5 px-6 py-5">
           <div className="min-w-0">
             <h1
               className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:truncate"
@@ -500,172 +454,170 @@ export const App: React.FC = () => {
             >
               {storyboard.title}
             </h1>
+            {/* The length follows the branch: the run's own line, or the subtitle where a storyboard writes it. */}
             {storyboard.subtitle ? (
               <p
-                className="mt-1 text-sm text-slate-400 [overflow-wrap:anywhere] sm:truncate"
+                className="mt-1 text-sm text-chalk-muted [overflow-wrap:anywhere] sm:truncate"
                 title={storyboard.subtitle}
               >
                 {storyboard.subtitle}
+                {branchLine ? null : <span className="font-mono text-xs"> · {formatTime(total)}</span>}
+              </p>
+            ) : null}
+            {branchLine || !storyboard.subtitle ? (
+              <p className="mt-1 font-mono text-xs text-chalk-muted [overflow-wrap:anywhere]">
+                {branchLine ? `${branchLine} · ` : ''}
+                {formatTime(total)}
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-chalk-muted">
             {disconnectedNote}
             {updating ? <span aria-live="polite">Updating…</span> : null}
             {shown.voiceover?.failed ? <VoiceFailed /> : null}
-            {branch ? (
-              <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono">
-                <GitBranch size={13} />
-                {branch}
-                {meta?.base ? <span className="text-slate-400">→ {meta.base}</span> : null}
-              </span>
-            ) : null}
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono">
-              {formatTime(total)}
-            </span>
           </div>
         </header>
 
         {problems.length ? (
-          <div
-            role="alert"
-            className="mx-6 mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-sm text-amber-100"
-          >
+          <div role="alert" className="mx-6 mt-4 rounded-lg border border-warn/30 bg-warn/10 px-4 py-2.5 text-sm">
             storyboard.json has errors, so this is the last good version.
-            <ul className="mt-1 font-mono text-xs text-amber-100/90 [overflow-wrap:anywhere]">
+            <ul className="mt-1 font-mono text-xs [overflow-wrap:anywhere]">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
           </div>
         ) : null}
-        <div className="flex flex-1 flex-col gap-6 p-6 lg:flex-row">
+        <main
+          className={`grid flex-1 content-start gap-x-6 gap-y-4 p-6 ${many ? 'lg:grid-cols-[18rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]' : ''}`}
+        >
           {/* The video comes first in the page, so on a small screen it is on screen when the page opens and is the
-              first thing Tab reaches; on a wide one the chapter list is drawn to its left. */}
-          <main className="flex min-w-0 flex-1 flex-col gap-4">
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/50">
+              first thing Tab reaches. */}
+          <div className={`flex min-w-0 flex-col gap-4 ${column}`}>
+            <div className="relative overflow-hidden rounded-lg border border-chalk/10">
               <CanvasPlayer
                 ref={playerRef}
                 {...playerProps}
+                help={<KeyHelp guide={Boolean(guide)} />}
                 fullscreenOverlay={
                   <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center px-8">
-                    <div className="max-w-4xl rounded-2xl bg-black/70">
+                    <div className="w-full max-w-4xl rounded-lg bg-board/80">
                       <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
                     </div>
                   </div>
                 }
               >
-                {meta?.quick && ended ? <QuickEndCard /> : null}
+                {endCard ? <QuickEndCard className="hidden sm:flex" /> : null}
               </CanvasPlayer>
             </div>
-            <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
+            {/* A phone's video is too short to hold the end card, so it takes the subtitles' place. */}
+            {endCard ? <QuickEndCard below className="sm:hidden" /> : null}
+            <div className={endCard ? 'hidden sm:block' : ''}>
+              <SubtitleHud segments={active.segments} frameInScene={frame - active.from} />
+            </div>
+          </div>
+
+          {/* The list keeps beside the video and scrolls on its own, so picking a late chapter never scrolls the
+              video off screen. */}
+          {many ? (
+            <nav
+              aria-label="Chapters"
+              className="lg:sticky lg:top-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-screen lg:self-start lg:overflow-y-auto"
+            >
+              <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-chalk-muted">Chapters</h2>
+              <ol ref={chapterList} className="flex flex-col">
+                {chapters.map((c) => {
+                  const isActive = c.index === current;
+                  const progress = isActive ? Math.min(1, (frame - c.from) / c.durationInFrames) : 0;
+                  // The question the scene answers, unless the chapter is named for it.
+                  const questions = sceneQuestions(c.scene);
+                  const name = sceneChapter(c.scene);
+                  const asked = guide ? questions.filter((q) => q.toLowerCase() !== name.toLowerCase()).join(', ') : '';
+                  return (
+                    <li key={c.index}>
+                      <button
+                        type="button"
+                        onClick={() => seekChapter(c.index)}
+                        aria-current={isActive ? 'true' : undefined}
+                        title={[name, ...questions].join('\n')}
+                        className={`relative flex h-10 w-full items-center gap-3 overflow-hidden rounded-sm px-3 text-left transition ${
+                          isActive ? 'bg-accent/10' : 'hover:bg-chalk/5'
+                        }`}
+                      >
+                        <span className="w-5 shrink-0 font-mono text-xs text-chalk-muted">{c.index + 1}</span>
+                        <span
+                          className={`min-w-0 flex-1 truncate text-sm ${isActive ? 'text-chalk' : 'text-chalk/80'}`}
+                        >
+                          {name}
+                        </span>
+                        {asked ? (
+                          <span className="max-w-20 shrink-0 truncate text-[11px] text-chalk-muted">{asked}</span>
+                        ) : null}
+                        <span className="shrink-0 font-mono text-xs text-chalk-muted">{formatTime(c.from)}</span>
+                        {isActive ? (
+                          <span
+                            className="absolute bottom-0 left-0 h-0.5 bg-accent"
+                            style={{ width: `${progress * 100}%` }}
+                          />
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          ) : null}
+
+          <div className={`flex min-w-0 flex-col gap-4 ${column}`}>
             {guide && guideOpen ? (
               <GuidePanel ref={guideRef} guide={guide} scene={current} onScene={seekChapter} onHide={toggleGuide} />
             ) : null}
-            {guide && !guideOpen ? (
-              <button
-                ref={showGuideRef}
-                type="button"
-                onClick={toggleGuide}
-                aria-expanded={false}
-                className="self-start rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300 hover:bg-white/10"
-              >
-                Show the guide
-              </button>
-            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {guide && !guideOpen ? (
+                <button
+                  ref={showGuideRef}
+                  type="button"
+                  onClick={toggleGuide}
+                  aria-expanded={false}
+                  className="min-h-7 rounded-sm border border-chalk/10 bg-chalk/5 px-3 text-xs text-chalk/80 hover:bg-chalk/10"
+                >
+                  Show the guide
+                </button>
+              ) : (
+                <span />
+              )}
+              <PlaybackRate rate={rate} onChange={setRate} />
+            </div>
             {reading && !(guide && guideOpen && readingFromBrief) ? (
               <ReadingPanel order={reading} onScene={seekChapter} />
             ) : null}
-            <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-              <span>
-                <Kbd>Space</Kbd> play / pause · <Kbd>←</Kbd> <Kbd>→</Kbd> or <Kbd>J</Kbd> <Kbd>K</Kbd> previous / next
-                chapter
-                {guide ? (
-                  <>
-                    {' '}
-                    · <Kbd>G</Kbd> show / hide the guide
-                  </>
-                ) : null}
-              </span>
-              <PlaybackRate rate={rate} onChange={setRate} />
-            </footer>
-          </main>
-
-          {/* On a wide screen the list keeps beside the video and scrolls on its own, so picking a late chapter
-              never scrolls the video off screen. */}
-          <nav
-            aria-label="Chapters"
-            className="lg:order-first lg:sticky lg:top-0 lg:max-h-screen lg:w-72 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:py-1"
-          >
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Chapters</h2>
-            <ol ref={chapterList} className="flex flex-col gap-1.5">
-              {chapters.map((c) => {
-                const Icon = typeIcon[c.scene.type];
-                const isActive = c.index === current;
-                const progress = isActive ? Math.min(1, (frame - c.from) / c.durationInFrames) : 0;
-                return (
-                  <li key={c.index}>
-                    <button
-                      type="button"
-                      onClick={() => seekChapter(c.index)}
-                      aria-current={isActive ? 'true' : undefined}
-                      title={[sceneChapter(c.scene), ...sceneQuestions(c.scene)].join('\n')}
-                      className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
-                        isActive ? 'border-indigo-400/40 bg-indigo-400/10' : 'border-transparent hover:bg-white/5'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-5 font-mono text-xs text-slate-400">{c.index + 1}</span>
-                        <Icon size={16} className={isActive ? 'text-indigo-300' : 'text-slate-500'} />
-                        <span
-                          className={`line-clamp-2 flex-1 text-sm [overflow-wrap:anywhere] lg:line-clamp-1 ${isActive ? 'text-white' : 'text-slate-300'}`}
-                        >
-                          {sceneChapter(c.scene)}
-                        </span>
-                        <span className="font-mono text-xs text-slate-400">{formatTime(c.from)}</span>
-                      </div>
-                      {guide && sceneQuestions(c.scene).length ? (
-                        <div className="mt-0.5 truncate pl-[3.25rem] text-[11px] text-slate-400">
-                          {sceneQuestions(c.scene).join(' · ')}
-                        </div>
-                      ) : null}
-                      {isActive ? (
-                        <div
-                          className="absolute bottom-0 left-0 h-0.5 bg-indigo-400"
-                          style={{ width: `${progress * 100}%` }}
-                        />
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-        </div>
+          </div>
+        </main>
       </div>
     </Backdrop>
   );
 };
 
 const Backdrop: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex min-h-screen flex-col bg-[radial-gradient(1200px_600px_at_10%_-10%,rgba(124,140,255,0.12),transparent_60%),linear-gradient(160deg,#0d1018,#07080c_55%)] text-slate-100">
-    {children}
-  </div>
+  <div className="flex min-h-screen flex-col">{children}</div>
 );
 
+// The tabs stand on the plan's column, so switching views never moves them.
 const Tabs: React.FC<{ tab: Tab; onChange: (tab: Tab) => void }> = ({ tab, onChange }) => (
-  <nav aria-label="View" className="flex gap-1 border-b border-white/5 px-4 pt-3 sm:px-6">
-    {(['video', 'plan'] as const).map((t) => (
-      <button
-        type="button"
-        key={t}
-        onClick={() => onChange(t)}
-        aria-current={t === tab ? 'page' : undefined}
-        className={`-mb-px border-b-2 px-3 pb-2 text-sm transition ${t === tab ? 'border-indigo-400 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
-      >
-        {t === 'video' ? 'Video' : 'Plan'}
-      </button>
-    ))}
+  <nav aria-label="View" className="border-b border-chalk/5 pt-3">
+    <div className="mx-auto flex w-full max-w-[880px] gap-1 px-1 sm:px-3">
+      {(['video', 'plan'] as const).map((t) => (
+        <button
+          type="button"
+          key={t}
+          onClick={() => onChange(t)}
+          aria-current={t === tab ? 'page' : undefined}
+          className={`-mb-px border-b-2 px-3 pb-2 text-sm transition ${t === tab ? 'border-accent text-chalk' : 'border-transparent text-chalk-muted hover:text-chalk'}`}
+        >
+          {t === 'video' ? 'Video' : 'Plan'}
+        </button>
+      ))}
+    </div>
   </nav>
 );
 
@@ -683,18 +635,18 @@ const PlanView: React.FC<{
   if (!plan) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-        <div className="text-base text-slate-200">Claude is reading the change…</div>
-        <div className="text-sm text-slate-400">The topics show up here as soon as Claude writes the plan.</div>
+        <div className="text-base">Claude is reading the change…</div>
+        <div className="text-sm text-chalk-muted">The topics show up here as soon as Claude writes the plan.</div>
       </div>
     );
   }
   if (plan.status === 'invalid') {
     return (
       <div className="mx-auto mt-16 w-full max-w-[880px] px-4 sm:px-6">
-        <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-6 text-slate-100">
-          <div className="text-xs font-semibold uppercase tracking-widest text-amber-200">The plan has problems</div>
-          <p className="mt-2 text-sm text-slate-300">Claude is fixing plan.json. This page reloads when it does.</p>
-          <ul className="mt-3 list-disc space-y-1 pl-5 font-mono text-xs text-amber-100/90 [overflow-wrap:anywhere]">
+        <div className="rounded-lg border border-warn/30 bg-warn/10 p-6">
+          <div className="text-xs font-semibold uppercase tracking-widest text-warn">The plan has problems</div>
+          <p className="mt-2 text-sm text-chalk/80">Claude is fixing plan.json. This page reloads when it does.</p>
+          <ul className="mt-3 list-disc space-y-1 pl-5 font-mono text-xs [overflow-wrap:anywhere]">
             {plan.errors.map((e) => (
               <li key={e}>{e}</li>
             ))}
@@ -710,7 +662,7 @@ const RATES = [0.75, 1, 1.25, 1.5];
 
 const PlaybackRate: React.FC<{ rate: number; onChange: (rate: number) => void }> = ({ rate, onChange }) => (
   // biome-ignore lint/a11y/useSemanticElements: a row of rate buttons, not form fields, so a fieldset adds nothing
-  <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
+  <div role="group" aria-label="Playback speed" className="flex items-center gap-1 text-xs text-chalk-muted">
     <span className="mr-1">Speed</span>
     {RATES.map((r) => (
       <button
@@ -718,7 +670,7 @@ const PlaybackRate: React.FC<{ rate: number; onChange: (rate: number) => void }>
         key={r}
         onClick={() => onChange(r)}
         aria-pressed={r === rate}
-        className={`rounded-md px-2 py-0.5 font-mono ${r === rate ? 'bg-indigo-400/20 text-indigo-200' : 'text-slate-400 hover:bg-white/5'}`}
+        className={`min-h-7 rounded-sm px-2 font-mono ${r === rate ? 'bg-accent/20 text-accent' : 'hover:bg-chalk/5'}`}
       >
         {r}x
       </button>
@@ -727,14 +679,31 @@ const PlaybackRate: React.FC<{ rate: number; onChange: (rate: number) => void }>
 );
 
 const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <kbd className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+  <kbd className="rounded-sm border border-chalk/10 bg-chalk/5 px-1.5 py-0.5 font-mono text-[11px] text-chalk/80">
     {children}
   </kbd>
 );
 
+/** The keys the video page answers to, behind the control bar's `?`. */
+const KeyHelp: React.FC<{ guide: boolean }> = ({ guide }) => (
+  <ul className="flex flex-col gap-1.5">
+    <li>
+      <Kbd>Space</Kbd> play / pause
+    </li>
+    <li>
+      <Kbd>←</Kbd> <Kbd>→</Kbd> or <Kbd>J</Kbd> <Kbd>K</Kbd> previous / next chapter
+    </li>
+    {guide ? (
+      <li>
+        <Kbd>G</Kbd> show / hide the guide
+      </li>
+    ) : null}
+  </ul>
+);
+
 const PlayPoster: React.FC<{ label: string }> = ({ label }) => (
-  <div className="flex h-full w-full cursor-pointer items-center justify-center bg-black/40">
-    <div className="flex items-center gap-3 rounded-full bg-indigo-500 px-5 py-3 text-base font-semibold text-white shadow-xl shadow-black/40 sm:px-7 sm:py-4 sm:text-lg">
+  <div className="flex h-full w-full cursor-pointer items-center justify-center bg-board/40">
+    <div className="flex items-center gap-3 rounded-full bg-accent px-5 py-3 text-base font-semibold text-board sm:px-7 sm:py-4 sm:text-lg">
       <Play size={24} fill="currentColor" />
       {label}
     </div>
@@ -743,6 +712,7 @@ const PlayPoster: React.FC<{ label: string }> = ({ label }) => (
 const renderVoicedPoster = () => <PlayPoster label="Play with voice-over" />;
 const renderSilentPoster = () => <PlayPoster label="Play" />;
 
+/** The words being said, one line at a time, the current one in the accent. */
 const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: number }> = ({
   segments,
   frameInScene,
@@ -750,44 +720,32 @@ const SubtitleHud: React.FC<{ segments: readonly SpokenSegment[]; frameInScene: 
   const { index, text, word } = spokenAt(segments, frameInScene);
   // Before the first voice starts no word is being said, so none is marked.
   const current = frameInScene < (segments[index]?.voiceFrom ?? 0) ? -1 : word;
-  // Each page holds two lines as wide as the bar, so a narrow bar pages sooner rather than wrapping a line into
-  // orphan words; the bar keeps the height of those two lines, so the panels below it do not jump.
+  // A page is as long as one line of the bar, so a narrow bar pages sooner rather than wrapping.
   const bar = useRef<HTMLDivElement>(null);
-  const [chars, setChars] = useState(90);
+  const [chars, setChars] = useState(80);
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
-      // About 10 px a character at this size, less the padding.
-      if (entry) setChars(Math.max(20, Math.min(90, Math.floor((entry.contentRect.width - 8) / 10.5))));
+      // About half the text's size a character: 15px text on a phone, 20px wider.
+      const width = entry?.contentRect.width;
+      if (width) setChars(Math.max(20, Math.min(80, Math.floor(width / (width < 600 ? 8 : 10.5)))));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const { words, lines } = captionPage(text, current, chars);
+  // Pages of about one length, so a narration's end is not left as a word on its own.
+  const even = Math.ceil(text.length / Math.max(1, Math.ceil(text.length / chars))) + 6;
+  const { words, lines } = captionPage(text, current, Math.min(chars, even), 1);
   return (
-    <div
-      ref={bar}
-      className="min-h-[5.5rem] rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-center text-base leading-relaxed sm:px-6 sm:text-lg"
-    >
-      {lines.map((line, li) => (
-        <div key={li}>
-          {line.map((wi) => (
-            <span
-              key={wi}
-              className={
-                wi === current
-                  ? 'text-white [text-shadow:0_0_14px_rgba(124,140,255,0.7)]'
-                  : wi < current
-                    ? 'text-slate-200'
-                    : 'text-slate-400'
-              }
-            >
-              {words[wi]}{' '}
-            </span>
-          ))}
-        </div>
-      ))}
+    <div ref={bar} className="flex min-h-12 items-center justify-center px-3 text-center text-[15px] sm:text-xl">
+      <div>
+        {(lines[0] ?? []).map((wi) => (
+          <span key={wi} className={wi === current ? 'text-accent' : wi < current ? 'text-chalk' : 'text-chalk-muted'}>
+            {words[wi]}{' '}
+          </span>
+        ))}
+      </div>
     </div>
   );
 };

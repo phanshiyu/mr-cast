@@ -1,6 +1,24 @@
 @import "tailwindcss";
 
+/* The page takes the board's colours (engine/core/src/look.rs), so the player and the film read as one thing. */
+@theme {
+  --color-board: #161714;
+  --color-panel: #20211d;
+  --color-chalk: #ece9e0;
+  --color-chalk-muted: #a6a397;
+  --color-chalk-faint: #6e6d66;
+  --color-accent: #52d28a;
+  --color-warn: #f07b4c;
+}
+
 :root {
   color-scheme: dark;
+  background-color: var(--color-board);
+  color: var(--color-chalk);
   font-family: mr-cast-sans, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
 }

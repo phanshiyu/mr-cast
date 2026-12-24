@@ -29,16 +29,16 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
     }
   };
   return (
-    <section aria-label="Reading order" className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
+    <section aria-label="Reading order" className="rounded-lg border border-chalk/10 bg-chalk/[0.03] px-5 py-4">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-          <ListChecks size={15} className="text-indigo-300" />
+        <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-chalk-muted">
+          <ListChecks size={15} className="text-accent" />
           Reading order
         </h2>
         <button
           type="button"
           onClick={() => void copy()}
-          className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-200 hover:bg-white/10"
+          className="flex items-center gap-1.5 min-h-7 rounded-sm border border-chalk/10 bg-chalk/5 px-3 text-xs hover:bg-chalk/10"
         >
           {copied === 'copied' ? <Check size={13} /> : <Copy size={13} />}
           {copied === 'copied' ? 'Copied' : 'Copy as checklist'}
@@ -46,9 +46,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
       </div>
       {copied === 'failed' ? (
         <div className="mb-3">
-          <p className="mb-1 text-xs text-amber-200">
-            The browser blocked the clipboard. Copy the checklist from here:
-          </p>
+          <p className="mb-1 text-xs text-warn">The browser blocked the clipboard. Copy the checklist from here:</p>
           <textarea
             readOnly
             // biome-ignore lint/a11y/noAutofocus: the box appears only after the copy button failed, so focus goes to the text to copy
@@ -56,30 +54,30 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
             onFocus={(e) => e.currentTarget.select()}
             value={`${readingChecklist(order)}\n`}
             rows={6}
-            className="w-full rounded-lg border border-white/10 bg-black/30 p-2 font-mono text-xs text-slate-200"
+            className="w-full rounded-sm border border-chalk/10 bg-board p-2 font-mono text-xs"
           />
         </div>
       ) : null}
       {order.groups.map((group, g) => (
         <div key={g} className="mb-3 last:mb-0">
           {group.title ? (
-            <div className="mb-1.5 text-xs font-medium text-slate-400">{plainText(group.title)}</div>
+            <div className="mb-1.5 text-xs font-medium text-chalk-muted">{plainText(group.title)}</div>
           ) : null}
           <ol className="flex flex-col gap-1.5">
             {group.items.map((item) => (
               <li key={item.hunkId} className="flex gap-3 text-sm">
-                <span className="w-5 shrink-0 text-right font-mono text-slate-400">{item.number}.</span>
+                <span className="w-5 shrink-0 text-right font-mono text-chalk-muted">{item.number}.</span>
                 <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="font-mono text-slate-200">
+                  <span className="font-mono">
                     {item.where}
                     {alsoText(item)}
                   </span>
-                  <span className="text-slate-300">
+                  <span className="text-chalk/80">
                     {' '}
                     <Markup text={item.check} />
                   </span>
                   {item.why ? (
-                    <div className="text-xs text-slate-400">
+                    <div className="text-xs text-chalk-muted">
                       <Markup text={item.why} />
                     </div>
                   ) : null}
@@ -92,7 +90,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
                     <button
                       type="button"
                       onClick={() => onScene(item.explainedIn!.scene)}
-                      className="block text-xs text-slate-400 hover:text-indigo-300"
+                      className="block text-xs text-accent underline underline-offset-2"
                     >
                       Explained in: {item.explainedIn.chapter}
                     </button>
@@ -104,7 +102,7 @@ export const ReadingPanel: React.FC<{ order: ReadingOrder; onScene: (scene: numb
         </div>
       ))}
       {order.skim.length ? (
-        <div className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-400">
+        <div className="mt-3 border-t border-chalk/5 pt-3 text-xs text-chalk-muted">
           {order.skim.map((group, g) => (
             <div key={g}>
               Skim{group.title ? ` (${plainText(group.title)})` : ''}:{' '}
@@ -124,11 +122,11 @@ const Markup: React.FC<{ text: string }> = ({ text }) => (
   <>
     {parseMarkup(text).runs.map((run, i) =>
       run.code ? (
-        <code key={i} className="rounded bg-white/10 px-1 font-mono text-[0.9em] text-slate-100">
+        <code key={i} className="rounded-sm bg-chalk/10 px-1 font-mono text-[0.9em]">
           {run.text}
         </code>
       ) : run.bold ? (
-        <strong key={i} className="font-semibold text-slate-100">
+        <strong key={i} className="font-semibold">
           {run.text}
         </strong>
       ) : (

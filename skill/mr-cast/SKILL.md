@@ -157,6 +157,6 @@ For an MP4, run `{{MR_CAST}}/bin/mr-cast render <flags>` instead, with a long ti
 
 - The player's URL, and that the page opens once the voice is ready. Add: "Say 'save it as an MP4' when you want a file to share."
 - For an MP4, its path.
-- For a branch, the path of `guide.md`, the open-first list as `path:line  what`, one per line, and the questions for the author. In the player, the guide under the video lists the six answers and jumps to each; `G` shows or hides it.
+- For a branch, the path of `guide.md`, the open-first list as `path:line  what`, one per line, and the questions for the author. In the player, `G` opens the guide under the video, which lists the six answers and jumps to each.
 - With review on, every finding as `severity file:line claim`, one per line, and the path of `review.md`, or that nothing looked wrong.
 - In a pre-read, the reading order as `outline` prints it, one `path:line  check` line per item, and the path of `reading.md`.

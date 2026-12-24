@@ -4,10 +4,10 @@
 
 import init, { Player } from 'mrc-wasm';
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { syntaxColours } from '../engine/highlight';
 import { FPS, HEIGHT, WIDTH, formatTime, timeline } from '../utils/timing';
-import { clipTime, fullScale, nextLevel, playingScale, voiceClips } from './clock';
+import { clipTime, fullScale, nextStride, voiceClips } from './clock';
 import type { PlayerEvent, PlayerHandle, PlayerListener, VideoPlayerProps } from './types';
 
 let wasm: Promise<{ memory: WebAssembly.Memory }> | null = null;
@@ -47,7 +47,7 @@ async function loadPictures(w: VideoPlayerProps['walkthrough']) {
 /** How far a clip may drift from the frame clock before it is moved back. */
 const DRIFT_S = 0.08;
 
-/** Frames timed for the draw-time average. */
+/** Frames timed for the typical draw time. */
 const SAMPLES = 12;
 
 export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle> }> = ({
@@ -58,6 +58,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   poster,
   playbackRate,
   fullscreenOverlay,
+  help,
   children,
   ref,
 }) => {
@@ -67,7 +68,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   const events = useMemo(() => new Map<PlayerEvent, Set<PlayerListener>>(), []);
   // The clock: the frame shown, and while playing, the frame and time it last started from.
   const clock = useRef({ frame: 0, playing: false, anchorFrame: 0, anchorTime: 0, rate: playbackRate });
-  const draw = useRef({ frame: -1, scale: 0, level: 0, times: [] as number[], cssWidth: WIDTH, raf: 0 });
+  const draw = useRef({ frame: -1, scale: 0, stride: 1, times: [] as number[], cssWidth: WIDTH, raf: 0 });
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [played, setPlayed] = useState(false);
@@ -84,7 +85,9 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   // A single click toggles play after a moment, so a double click (full screen) does not also pause and resume.
   const clickTimer = useRef(0);
 
-  const clips = useMemo(() => voiceClips(timeline(walkthrough.storyboard, walkthrough.voiceover)), [walkthrough]);
+  const scenes = useMemo(() => timeline(walkthrough.storyboard, walkthrough.voiceover), [walkthrough]);
+  const clips = useMemo(() => voiceClips(scenes), [scenes]);
+  const helpId = useId();
   const audios = useMemo(
     () =>
       walkthrough.audioBaseUrl === undefined
@@ -150,8 +153,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
     const c = canvas.current;
     if (!e || !c) return;
     const d = draw.current;
-    const full = fullScale(d.cssWidth, window.devicePixelRatio || 1);
-    const scale = clock.current.playing ? playingScale(full, d.level) : full;
+    const scale = fullScale(d.cssWidth, window.devicePixelRatio || 1);
     if (f === d.frame && scale === d.scale) return;
     const t0 = performance.now();
     const drew = e.player.render(f, scale);
@@ -168,11 +170,13 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
     if (drew && clock.current.playing) {
       d.times.push(performance.now() - t0);
       if (d.times.length >= SAMPLES) {
-        const average = d.times.reduce((a, b) => a + b, 0) / d.times.length;
-        // For checking the player keeps up: the recent average and the slowest draw yet, and the scale it draws at.
-        c.dataset.drawMs = average.toFixed(1);
+        // The median: the odd heavy frame, such as a new scene's first, is no reason to drop any.
+        const typical = [...d.times].sort((a, b) => a - b)[d.times.length >> 1] ?? 0;
+        // For checking the player keeps up: the recent typical and the slowest draw yet, and the scale it draws at.
+        c.dataset.drawMs = typical.toFixed(1);
         c.dataset.drawMaxMs = Math.max(...d.times, Number(c.dataset.drawMaxMs ?? 0)).toFixed(1);
-        d.level = nextLevel(d.level, average);
+        d.stride = nextStride(d.stride, typical);
+        c.dataset.stride = String(d.stride);
         d.times = [];
       }
     }
@@ -205,7 +209,8 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
         return;
       }
       const f = Math.floor(exact);
-      if (f !== c.frame) {
+      // A slow picture is drawn every second or third frame.
+      if (Math.abs(f - c.frame) >= draw.current.stride) {
         show(f);
         emit('frameupdate', f);
       }
@@ -239,9 +244,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
     cancelAnimationFrame(draw.current.raf);
     setPlaying(false);
     syncAudio(c.frame, false);
-    // Paused, the frame is drawn at full size again.
-    paint(c.frame);
-  }, [syncAudio, paint]);
+  }, [syncAudio]);
 
   const seekTo = useCallback(
     (to: number) => {
@@ -375,7 +378,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
   return (
     <div
       ref={box}
-      className="group relative w-full bg-black"
+      className="group relative w-full bg-board"
       style={{ aspectRatio: `${WIDTH} / ${HEIGHT}` }}
       data-testid="canvas-player"
     >
@@ -394,7 +397,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
         aria-label="Video"
       />
       {error ? (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-rose-200">
+        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-warn">
           {error}
         </div>
       ) : null}
@@ -407,7 +410,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
         </div>
       ) : null}
       <div
-        className={`absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-8 text-white transition-opacity sm:gap-3 ${
+        className={`absolute inset-x-0 bottom-0 flex h-11 items-center gap-2 bg-board/80 px-3 text-chalk transition-opacity sm:gap-3 ${
           playing ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
@@ -415,7 +418,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
           type="button"
           onClick={toggle}
           aria-label={playing ? 'Pause' : 'Play'}
-          className="shrink-0 rounded p-1 hover:bg-white/10"
+          className="shrink-0 rounded-sm p-1 hover:bg-chalk/10"
         >
           {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
@@ -426,7 +429,7 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
               type="button"
               onClick={toggleMute}
               aria-label={silent ? 'Unmute' : 'Mute'}
-              className="shrink-0 rounded p-1 hover:bg-white/10"
+              className="shrink-0 rounded-sm p-1 hover:bg-chalk/10"
             >
               {silent ? <VolumeX size={20} /> : <Volume2 size={20} />}
             </button>
@@ -443,42 +446,84 @@ export const CanvasPlayer: React.FC<VideoPlayerProps & { ref?: Ref<PlayerHandle>
                 setMuted(v === 0);
               }}
               aria-label="Volume"
-              className="hidden w-20 shrink-0 accent-indigo-400 sm:block"
+              className="hidden w-20 shrink-0 accent-accent sm:block"
             />
           </>
         ) : null}
-        <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-slate-200">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums">
           {formatTime(frame)} / {formatTime(total)}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={total - 1}
-          step={1}
-          value={frame}
-          onChange={(e) => seekTo(Number(e.target.value))}
-          onKeyDown={(e) => {
-            // An arrow moves five seconds, not one frame; Home and End keep their native jump.
-            const step =
-              e.key === 'ArrowRight' || e.key === 'ArrowUp'
-                ? 1
-                : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
-                  ? -1
-                  : 0;
-            if (!step) return;
-            e.preventDefault();
-            seekTo(clock.current.frame + step * 5 * FPS);
-          }}
-          aria-label="Seek"
-          aria-valuetext={`${formatTime(frame)} of ${formatTime(total)}`}
-          className="min-w-0 flex-1 accent-indigo-400"
-        />
+        <div className="group/seek relative flex h-full min-w-0 flex-1 items-center">
+          {/* The browser's slider takes the pointer and the keys; the track drawn under it shows the chapters. */}
+          <input
+            type="range"
+            min={0}
+            max={total - 1}
+            step={1}
+            value={frame}
+            onChange={(e) => seekTo(Number(e.target.value))}
+            onKeyDown={(e) => {
+              // An arrow moves five seconds, not one frame; Home and End keep their native jump.
+              const step =
+                e.key === 'ArrowRight' || e.key === 'ArrowUp'
+                  ? 1
+                  : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+                    ? -1
+                    : 0;
+              if (!step) return;
+              e.preventDefault();
+              seekTo(clock.current.frame + step * 5 * FPS);
+            }}
+            aria-label="Seek"
+            aria-valuetext={`${formatTime(frame)} of ${formatTime(total)}`}
+            className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+          />
+          <div className="flex h-1 w-full gap-[2px] rounded-sm peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent">
+            {scenes.map((s) => (
+              <div
+                key={s.from}
+                className="h-full overflow-hidden bg-chalk/25"
+                style={{ flex: `${s.durationInFrames} 1 0` }}
+              >
+                <div
+                  className="h-full bg-accent"
+                  style={{ width: `${Math.max(0, Math.min(1, (frame - s.from) / s.durationInFrames)) * 100}%` }}
+                />
+              </div>
+            ))}
+          </div>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 rounded-full bg-accent opacity-0 group-hover/seek:opacity-100 peer-focus-visible:opacity-100"
+            style={{ left: `${(frame / Math.max(1, total - 1)) * 100}%` }}
+          />
+        </div>
+        {help ? (
+          // A phone has no keys to list.
+          <div className="group/help relative hidden shrink-0 sm:block">
+            <button
+              type="button"
+              aria-label="Keyboard shortcuts"
+              aria-describedby={helpId}
+              className="rounded-sm px-2 py-0.5 font-mono text-sm hover:bg-chalk/10"
+            >
+              ?
+            </button>
+            <div
+              id={helpId}
+              role="tooltip"
+              className="pointer-events-none invisible absolute bottom-full right-0 mb-3 w-max rounded-lg border border-chalk/10 bg-panel p-3 text-xs text-chalk-muted group-focus-within/help:visible group-hover/help:visible"
+            >
+              {help}
+            </div>
+          </div>
+        ) : null}
         {canFullscreen ? (
           <button
             type="button"
             onClick={toggleFullscreen}
             aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-            className="shrink-0 rounded p-1 hover:bg-white/10"
+            className="shrink-0 rounded-sm p-1 hover:bg-chalk/10"
           >
             {fullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
           </button>

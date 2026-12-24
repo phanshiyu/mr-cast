@@ -1,4 +1,4 @@
-// The player's timing: where each voice clip plays on the video's frame clock, and how sharp to draw.
+// The player's timing: where each voice clip plays on the video's frame clock, how sharp to draw and how often.
 
 import { FPS, WIDTH, type TimedScene } from '../utils/timing';
 
@@ -34,27 +34,28 @@ export function clipTime(clip: VoiceClip, frame: number): number | null {
   return t < clip.seconds ? t : null;
 }
 
-/** The scale that fills `cssWidth` CSS pixels at `dpr` device pixels each, up to the video's own 1920. */
+/**
+ * The scale to draw at to fill `cssWidth` CSS pixels at `dpr` device pixels each. Above half size it is the video's own
+ * 1920: the engine resamples its pictures at a size between, which costs more than drawing them whole.
+ */
 export function fullScale(cssWidth: number, dpr: number): number {
-  return Math.max(0.1, Math.min(1, (cssWidth * dpr) / WIDTH));
+  const scale = (cssWidth * dpr) / WIDTH;
+  return scale > 0.5 ? 1 : Math.max(0.1, scale);
 }
 
-/** Fractions of the full scale to step down to while playing when frames draw too slowly. */
-const PLAYING_SCALES = [1, 0.75, 0.5];
+/** While playing, a drawn frame stands for this many at most: 3 draws 10 a second. */
+const MAX_STRIDE = 3;
 
-/** Below half its size, small text loses strokes. */
-const MIN_SCALE = 0.5;
+/** A draw's budget at 30 frames a second, of the 33 ms between frames. */
+const BUDGET_MS = 28;
 
-/** A frame's draw budget at 30 fps, leaving the browser time for the rest of the page. */
-const BUDGET_MS = 24;
-
-/** How many steps below the full scale to draw while playing, from the level now and the recent frames' draw time. */
-export function nextLevel(level: number, averageMs: number): number {
-  if (averageMs > BUDGET_MS) return Math.min(PLAYING_SCALES.length - 1, level + 1);
-  if (averageMs < BUDGET_MS / 2.5) return Math.max(0, level - 1);
-  return level;
+/**
+ * How many video frames each drawn frame stands for while playing, from the stride now and a typical draw's time. A
+ * picture too slow to draw drops frames and never loses sharpness.
+ */
+export function nextStride(stride: number, typicalMs: number): number {
+  if (typicalMs > BUDGET_MS * stride) return Math.min(MAX_STRIDE, stride + 1);
+  // Back up only with room to spare, so it does not flicker between two strides.
+  if (typicalMs < BUDGET_MS * (stride - 1) * 0.85) return Math.max(1, stride - 1);
+  return stride;
 }
-
-/** The scale to draw at while playing, `level` steps below `full`. */
-export const playingScale = (full: number, level: number) =>
-  Math.max(Math.min(full, MIN_SCALE), full * (PLAYING_SCALES[level] ?? 1));
