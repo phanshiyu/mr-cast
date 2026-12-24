@@ -235,7 +235,7 @@ fn by_hand_box(out: &mut Vec<Cmd>, rect: Rect, style: &BoxStyle, (transform, opa
 }
 
 /// The handwriting face is smaller for its size than the sans.
-const HAND_SCALE: f32 = 1.22;
+pub const HAND_SCALE: f32 = 1.22;
 
 /// A sans style as the board writes it: the handwriting face, a little larger. Any other face as it is.
 pub fn hand(style: Style) -> Style {
@@ -259,17 +259,10 @@ fn hex(c: Color) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-/// In a drawing the greys are linework, and linework on the board is green: muted a softer green, faint a dark one.
-const DRAWING_SWAPS: &[([u8; 3], Color)] = &[
-    ([0x90, 0x97, 0xa8], Color::rgba8(0x7f, 0xc4, 0x9c, 1.0)),
-    ([0x8f, 0x98, 0xad], Color::rgba8(0x7f, 0xc4, 0x9c, 1.0)),
-    ([0x5b, 0x61, 0x72], Color::rgba8(0x3f, 0x7a, 0x58, 1.0)),
-];
-
 /// Svg markup with the palette's hex colours swapped for the board's.
 pub fn swap_markup(svg: &str) -> String {
     let mut out = svg.to_string();
-    for (k, to) in DRAWING_SWAPS.iter().chain(SWAPS) {
+    for (k, to) in SWAPS {
         let from = format!("#{:02x}{:02x}{:02x}", k[0], k[1], k[2]);
         if out.contains(&from) {
             out = out.replace(&from, &hex(*to));

@@ -5,6 +5,13 @@ use crate::timing::{STEP_SETTLE_FRAMES, Segment};
 
 const STEP_FADE: f64 = 14.0;
 const DIM_OPACITY: f64 = 0.42;
+/// On the board what is out of focus stays readable: the labels said a moment ago are still being read.
+const BOARD_DIM_OPACITY: f64 = 0.62;
+
+/// The opacity an item out of focus drops to.
+pub fn dim_level() -> f64 {
+    if crate::look::board() { BOARD_DIM_OPACITY } else { DIM_OPACITY }
+}
 const VISITED_OPACITY: f64 = 0.72;
 
 /// How lit an item is: its opacity, the strength of its current-step marker, and 1 only while it is current.
@@ -48,7 +55,7 @@ impl Spotlight {
         let now: f64 = steps.iter().map(|&k| self.reached(k) - self.reached(k + 1)).sum();
         let seen = steps.iter().min().map_or(0.0, |&k| self.reached(k));
         Emphasis {
-            opacity: 1.0 - (1.0 - DIM_OPACITY) * (dim - seen) - (1.0 - VISITED_OPACITY) * (seen - now),
+            opacity: 1.0 - (1.0 - dim_level()) * (dim - seen) - (1.0 - VISITED_OPACITY) * (seen - now),
             bar: now + 0.3 * (seen - now),
             glow: now,
         }

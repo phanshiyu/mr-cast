@@ -39,6 +39,7 @@ engine/
       chrome/            backdrop, shell (chapter label, title, aside, content box, enter/exit, header_box,
                          HeaderCallout, source line), captions, fittext
       scenes/            mod.rs (registry and contract), one module per scene type, placeholder.rs
+                         svg/hand.rs: a drawing's shapes and arrow heads as the pen draws them
                          media.rs: what image, svg, mermaid and map share (picture downscale, resvg, svg_boxes)
     tests/js_fixtures.rs timing, speech, text fitting, springs and easings against the JS's own outputs
     tests/marks_geometry.rs  pen and ink geometry against src/utils/penGeometry.ts and inkGeometry.ts

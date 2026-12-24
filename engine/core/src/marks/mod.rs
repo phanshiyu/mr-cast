@@ -582,7 +582,7 @@ impl Board {
             }
             let progress = progress_of(&m.sketch.strokes, pen);
             draw_strokes(dl, &m.sketch.strokes, &progress, PEN + 6.0, BG.alpha(0.6));
-            draw_strokes(dl, &m.sketch.strokes, &progress, PEN, m.color);
+            draw_pen(dl, &m.sketch.strokes, &progress, m.color);
             draw_strokes(dl, &m.trace.strokes, &progress, 1.6, m.color.alpha(0.55));
             if let Some((note, b)) = &m.note
                 && written > 0.0
@@ -653,7 +653,7 @@ impl Board {
             if let Some(sk) = &p.sketch {
                 let progress = progress_of(&sk.strokes, pen);
                 draw_strokes(dl, &sk.strokes, &progress, PEN + 6.0, BG.alpha(0.6));
-                draw_strokes(dl, &sk.strokes, &progress, PEN, p.color);
+                draw_pen(dl, &sk.strokes, &progress, p.color);
                 if pen > 0.0
                     && pen < 1.0
                     && let Some(tip) = point_along(&sk.strokes, pen)
@@ -737,6 +737,68 @@ fn progress_of(strokes: &[Stroke], pen: f64) -> Vec<f64> {
         .collect()
 }
 
+/// The main line of a mark or of ink. On the board a hand's pressure varies it along the way.
+fn draw_pen(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], color: Color) {
+    if !crate::look::board() {
+        return draw_strokes(dl, strokes, progress, PEN, color);
+    }
+    for (s, &p) in strokes.iter().zip(progress) {
+        if p > 0.0
+            && let Some(path) = pressed(s, p, PEN)
+        {
+            dl.path(path, Some(color.into()), None);
+        }
+    }
+}
+
+/// The outline of a stroke `width` wide, drawn `share` of the way, its width swelling and thinning by a quarter as it
+/// goes: round pieces end to end, all wound one way, so they fill as one shape.
+fn pressed(s: &Stroke, share: f64, width: f64) -> Option<crate::display::Path> {
+    let mut points: Vec<Pt> = Vec::new();
+    for c in stroke_segments(s) {
+        let steps = (cubic_length(&c) / 4.0).ceil().clamp(1.0, 64.0) as usize;
+        for i in usize::from(!points.is_empty())..=steps {
+            points.push(cubic_at(&c, i as f64 / steps as f64));
+        }
+    }
+    let first = *points.first()?;
+    let length: f64 = points.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let mut left = length * share;
+    // Seeded by where the stroke starts, so no two swell alike and none changes from frame to frame.
+    let phase = first.x * 0.13 + first.y * 0.07;
+    let half = |along: f64| width / 2.0 * (1.0 + 0.25 * (along / 23.0 + phase).sin());
+    let mut pb = PathBuilder::new();
+    let mut along = 0.0;
+    pb.push_circle(first.x as f32, first.y as f32, half(0.0) as f32);
+    for w in points.windows(2) {
+        let (a, mut b) = (w[0], w[1]);
+        let seg = (b.x - a.x).hypot(b.y - a.y);
+        if seg <= 0.0 {
+            continue;
+        }
+        if seg > left {
+            let t = left / seg;
+            b = Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        }
+        let (from, to) = (half(along), half(along + seg.min(left)));
+        along += seg;
+        left -= seg;
+        let (nx, ny) = (-(w[1].y - a.y) / seg, (w[1].x - a.x) / seg);
+        let at = |p: Pt, r: f64| ((p.x + nx * r) as f32, (p.y + ny * r) as f32);
+        let corners = [at(a, -from), at(b, -to), at(b, to), at(a, from)];
+        pb.move_to(corners[0].0, corners[0].1);
+        for c in &corners[1..] {
+            pb.line_to(c.0, c.1);
+        }
+        pb.close();
+        pb.push_circle(b.x as f32, b.y as f32, to as f32);
+        if left <= 0.0 {
+            break;
+        }
+    }
+    pb.finish()
+}
+
 /// Draws each stroke as far as its progress, round-capped, as an SVG path with `pathLength=1` and a dash offset.
 fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], width: f64, color: Color) {
     for (s, &p) in strokes.iter().zip(progress) {
@@ -763,18 +825,19 @@ fn draw_strokes(dl: &mut DisplayList, strokes: &[Stroke], progress: &[f64], widt
     }
 }
 
+fn cubic_at(c: &[Pt; 4], t: f64) -> Pt {
+    let u = 1.0 - t;
+    Pt {
+        x: u * u * u * c[0].x + 3.0 * u * u * t * c[1].x + 3.0 * u * t * t * c[2].x + t * t * t * c[3].x,
+        y: u * u * u * c[0].y + 3.0 * u * u * t * c[1].y + 3.0 * u * t * t * c[2].y + t * t * t * c[3].y,
+    }
+}
+
 fn cubic_length(c: &[Pt; 4]) -> f64 {
-    let at = |t: f64| {
-        let u = 1.0 - t;
-        Pt {
-            x: u * u * u * c[0].x + 3.0 * u * u * t * c[1].x + 3.0 * u * t * t * c[2].x + t * t * t * c[3].x,
-            y: u * u * u * c[0].y + 3.0 * u * u * t * c[1].y + 3.0 * u * t * t * c[2].y + t * t * t * c[3].y,
-        }
-    };
     let mut len = 0.0;
     let mut prev = c[0];
     for i in 1..=16 {
-        let p = at(i as f64 / 16.0);
+        let p = cubic_at(c, i as f64 / 16.0);
         len += (p.x - prev.x).hypot(p.y - prev.y);
         prev = p;
     }

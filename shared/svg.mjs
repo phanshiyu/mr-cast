@@ -594,6 +594,7 @@ export function svgGeometry(root, motion = {}) {
     if (node.tag === 'text' && box)
       texts.push({
         id: a.id,
+        mono: f.family === 'mono',
         text: textOf(node),
         size: laid.smallest * Math.sqrt(Math.abs(mm[0] * mm[3] - mm[1] * mm[2])),
         box,
