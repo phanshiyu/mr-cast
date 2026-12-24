@@ -280,13 +280,15 @@ pub fn corner_badges(dl: &mut DisplayList, badges: &[BadgeSpec], size: f32, righ
     let ps = pills(badges, size, None);
     let total = row_width(&ps, 6.0);
     let h = ps.iter().map(|(p, _)| p.h).fold(0.0, f32::max);
+    // A board badge is a word just above its card: on the card's corner, the pen's border would run through it.
+    let top = if crate::look::board() { top - 0.55 * h } else { top };
     dl.group(|dl| {
         if scale != 1.0 {
             dl.scale_about(scale, right_x - total / 2.0, top + h / 2.0);
         }
         let mut x = right_x - total;
         for (p, c) in &ps {
-            // A board badge sits on its card's line: the line stops either side of the word.
+            // Whatever line passes there stops either side of the word.
             if crate::look::board() {
                 dl.rect(x, top, p.w, p.h, BoxStyle::fill(crate::look::BOARD_BG).radius(8.0));
             }
@@ -294,6 +296,11 @@ pub fn corner_badges(dl: &mut DisplayList, badges: &[BadgeSpec], size: f32, righ
             x += p.w + 6.0;
         }
     });
+}
+
+/// What a label on a line stands on. The board has no chips: only the line stops either side of the word.
+pub fn label_ground(style: BoxStyle) -> BoxStyle {
+    if crate::look::board() { BoxStyle::fill(crate::look::BOARD_BG).radius(style.radius) } else { style }
 }
 
 /// A badge's drawn size.

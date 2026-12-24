@@ -9,7 +9,8 @@ use crate::chrome::callout::header_box;
 use crate::chrome::callout::{aside_height, draw_aside};
 use crate::chrome::fittext::{Align, LineHeight, TextOpts, draw_fit, drawn_width, fit_height};
 use crate::chrome::marks::{
-    EMPHASIS, EMPHASIS_GLOW, EMPHASIS_SOFT, badges_of, change_tone, corner_badges, draw_pill, emphasis_card, pill,
+    EMPHASIS, EMPHASIS_GLOW, EMPHASIS_SOFT, badges_of, change_tone, corner_badges, draw_pill, emphasis_card,
+    label_ground, pill,
 };
 use crate::chrome::shell::{Aside, Shell};
 use crate::color::Color;
@@ -350,7 +351,7 @@ impl StateView {
             dl.scale_about(((0.9 + 0.1 * appear) * (1.0 + 0.12 * pulse)) as f32, 0.0, 0.0);
             dl.translate(-w / 2.0, -h / 2.0);
             // An opaque backing, so a dimmed label dims its border and text, never lets its edge show through.
-            dl.rect(0.0, 0.0, w, h, BoxStyle::fill(Color::css("#0d0f16")).radius(10.0));
+            dl.rect(0.0, 0.0, w, h, label_ground(BoxStyle::fill(Color::css("#0d0f16")).radius(10.0)));
             dl.group(|dl| {
                 dl.fade(((if change == Some("removed") { 0.85 } else { 1.0 }) * em.opacity) as f32);
                 let border =
@@ -362,7 +363,7 @@ impl StateView {
                 } else if highlight {
                     style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
                 }
-                dl.rect(0.0, 0.0, w, h, style);
+                dl.rect(0.0, 0.0, w, h, label_ground(style));
                 let fit = &label.text;
                 let th = (fit.lines.len() as f64 * fit.size * fit.line_height) as f32;
                 let top = 1.0 + (h - 2.0 - th) / 2.0;

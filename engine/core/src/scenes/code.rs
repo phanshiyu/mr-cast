@@ -1531,7 +1531,9 @@ impl CodeView {
             dl.push_clip(x, 0.0, w, height, 16.0);
             dl.fill_rect(x, 0.0, w, OUTPUT_CHROME_H, Color::css("#171a23"));
             dl.fill_rect(x, OUTPUT_CHROME_H - 1.0, w, 1.0, BORDER);
-            for (j, c) in ["#ff5f57", "#febc2e", "#28c840"].iter().enumerate() {
+            // As the terminal scene: on the board it is a snippet of the real thing, not an app window.
+            let buttons: &[&str] = if crate::look::board() { &[] } else { &["#ff5f57", "#febc2e", "#28c840"] };
+            for (j, c) in buttons.iter().enumerate() {
                 dl.rect(
                     x + 20.0 + j as f32 * 21.0,
                     OUTPUT_CHROME_H / 2.0 - 6.0,

@@ -15,7 +15,7 @@ use crate::camera::Camera;
 use crate::chrome::callout::{HeaderCallout, aside_height, draw_aside, has_callout, header_box};
 use crate::chrome::fittext::{Align, TextOpts, draw_fit, drawn_width};
 use crate::chrome::marks::badge_words;
-use crate::chrome::marks::{BadgeSpec, EMPHASIS, EMPHASIS_GLOW, badges_of, change_tone};
+use crate::chrome::marks::{BadgeSpec, EMPHASIS, EMPHASIS_GLOW, badges_of, change_tone, label_ground};
 use crate::chrome::shell::{Aside, Shell};
 use crate::color::Color;
 use crate::diagram::{bez, end_dir, marker, skia, start_dir, strike, trim};
@@ -314,7 +314,7 @@ impl GraphView {
             dl.scale_about(((0.9 + 0.1 * appear) * (1.0 + 0.06 * em.glow)) as f32, 0.0, 0.0);
             dl.translate(-w / 2.0, -h / 2.0);
             // An opaque backing, so a dimmed label dims its border and text, never lets its edge show through.
-            dl.rect(0.0, 0.0, w, h, BoxStyle::fill(Color::css("#0d0f16")).radius(10.0));
+            dl.rect(0.0, 0.0, w, h, label_ground(BoxStyle::fill(Color::css("#0d0f16")).radius(10.0)));
             dl.group(|dl| {
                 dl.fade(em.opacity as f32);
                 let border = if g > 0.0 {
@@ -330,7 +330,7 @@ impl GraphView {
                 } else if highlight {
                     style = style.shadow(Shadow::new(0.0, 0.0, 18.0, EMPHASIS_GLOW));
                 }
-                dl.rect(0.0, 0.0, w, h, style);
+                dl.rect(0.0, 0.0, w, h, label_ground(style));
                 let ink = if g > 0.0 && change.is_none() { TEXT } else { color };
                 let (cx, cy) = (1.0 + layout::LABEL_PAD.0 as f32, 1.0 + layout::LABEL_PAD.1 as f32);
                 let cw = fit.width as f32;
