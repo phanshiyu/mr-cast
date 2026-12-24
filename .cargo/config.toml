@@ -1,0 +1,7 @@
+# Only crates published at least 7 days ago, when cargo resolves versions, lock file maintenance included. A version
+# already in Cargo.lock stays. docs/adr/0056-supply-chain-rules.md says how a security fix gets past it.
+[registry]
+global-min-publish-age = "7 days"
+
+[resolver]
+incompatible-publish-age = "deny"

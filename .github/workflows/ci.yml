@@ -44,7 +44,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA" HEAD | tee "$RUNNER_TEMP/changed.txt"
-          if grep -Eq '^(engine/|rust-toolchain\.toml$|\.github/|scripts/build-wasm\.mjs$|scripts/engine-dump\.mjs$|shared/)' "$RUNNER_TEMP/changed.txt"; then
+          if grep -Eq '^(engine/|rust-toolchain\.toml$|\.cargo/|\.github/|scripts/build-wasm\.mjs$|scripts/engine-dump\.mjs$|shared/)' "$RUNNER_TEMP/changed.txt"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
