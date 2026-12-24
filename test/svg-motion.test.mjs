@@ -10,7 +10,7 @@ test("a move tweens a rotation about its pivot, outside the element's own transf
   assert.equal(tweenTransform('translate(10 0)', 'translate(30 20)', 0.5), 'translate(20 10)');
 });
 
-test("a move given as { to, when } plays evenly from its words to the end of the step's say, and { to } across the whole say", () => {
+test('a move given as { to, when } or { to } leaves its element at `to` when the step ends', () => {
   const svg =
     '<svg viewBox="0 0 400 400"><g id="sat"><circle cx="200" cy="40" r="10"/></g><g id="hand"><line x1="200" y1="200" x2="200" y2="80"/></g></svg>';
   const scene = svgScene(svg, [
