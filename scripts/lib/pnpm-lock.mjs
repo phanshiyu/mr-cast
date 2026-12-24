@@ -7,7 +7,7 @@ import { parseAllDocuments } from 'yaml';
 export const BUNDLED_DEV_DEPENDENCIES = ['tailwindcss'];
 
 /** Every document of the lock file: pnpm's own version first, in a document of its own, then the install's. */
-function parseDocuments(text) {
+export function parseDocuments(text) {
   return Array.from(parseAllDocuments(text, { schema: 'failsafe' }), (document) => {
     const [problem] = [...document.errors, ...document.warnings];
     if (problem) throw new Error(`pnpm-lock.yaml: ${problem.message}`);
