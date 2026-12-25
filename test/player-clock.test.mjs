@@ -10,7 +10,7 @@ const bundled = await build({
   platform: 'node',
   logLevel: 'silent',
 });
-const { clipTime, fullScale, nextLevel, playingScale, voiceClips } = await import(
+const { clipTime, fullScale, nextStride, voiceClips } = await import(
   `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
 );
 
@@ -40,15 +40,13 @@ test('the canvas draws at its device-pixel width, up to the video size', () => {
   assert.equal(fullScale(960, 1), 0.5);
   assert.equal(fullScale(960, 2), 1);
   assert.equal(fullScale(1600, 2), 1);
+  assert.equal(fullScale(1558, 1), 1);
 });
 
-test('while playing, slow frames step the scale down, never below half, and fast ones step it back', () => {
-  assert.equal(nextLevel(0, 30), 1);
-  assert.equal(nextLevel(2, 40), 2);
-  assert.equal(nextLevel(2, 5), 1);
-  assert.equal(nextLevel(1, 15), 1);
-  assert.equal(playingScale(1, 0), 1);
-  assert.equal(playingScale(1, 2), 0.5);
-  assert.equal(playingScale(0.6, 2), 0.5);
-  assert.equal(playingScale(0.4, 2), 0.4);
+test('while playing, slow draws drop frames, and fast ones draw them all again', () => {
+  assert.equal(nextStride(1, 30), 2);
+  assert.equal(nextStride(3, 90), 3);
+  assert.equal(nextStride(2, 25), 2);
+  assert.equal(nextStride(2, 20), 1);
+  assert.equal(nextStride(1, 2), 1);
 });

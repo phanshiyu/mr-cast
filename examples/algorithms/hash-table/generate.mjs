@@ -1,6 +1,7 @@
 // Writes storyboard.json beside this file. Every character code, sum, slot and load factor on the board is computed
 // here from the toy hash (sum of character codes, mod the table size). Run: node examples/algorithms/hash-table/generate.mjs
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 const code = (c) => c.charCodeAt(0);
 const sum = (k) => [...k].reduce((t, c) => t + code(c), 0);
 const slot = (k, m) => sum(k) % m;
@@ -468,13 +469,16 @@ assert(hashPic.includes(`${cat.map(code).join(' + ')} = 312`) && hashPic.include
 fs.writeFileSync(
   new URL('./storyboard.json', import.meta.url),
   JSON.stringify(
-    {
-      title: 'Hash tables',
-      subtitle: 'Turning a key into an address',
-      tones: { good: 'a key in its own place', bad: 'two keys after the same place' },
-      pictures: { hash: hashPic },
-      scenes,
-    },
+    legible(
+      {
+        title: 'Hash tables',
+        subtitle: 'Turning a key into an address',
+        tones: { good: 'a key in its own place', bad: 'two keys after the same place' },
+        pictures: { hash: hashPic },
+        scenes,
+      },
+      { 5: 24 },
+    ),
     null,
     2,
   ) + '\n',

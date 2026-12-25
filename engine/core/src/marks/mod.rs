@@ -1108,7 +1108,9 @@ fn plan_ink(
                     let mut obs = off.clone();
                     obs.push(source);
                     obs.push(target);
-                    bx = Some(place_text(&dot, &dot, bsize, &obs, &t.area, &sides).0);
+                    let (near, crowded) = place_text(&dot, &dot, bsize, &obs, &t.area, &sides);
+                    // By hand the words move off whatever they would be written over.
+                    bx = Some(if board && crowded { nudge(&near, &obs, &t.area, 160.0).unwrap_or(near) } else { near });
                 }
                 sketch = Some(s);
             }

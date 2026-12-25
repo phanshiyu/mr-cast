@@ -1,5 +1,6 @@
 // Writes storyboard.json, hunks.json and meta.json beside this file. Run: node examples/architecture/react/generate.mjs
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 const FRAME_MS = +(1000 / 60).toFixed(1); // 16.7
 const diffSteps = (1000 ** 3).toLocaleString('en-US'); // 1,000,000,000
@@ -13,20 +14,21 @@ const dom = `<svg viewBox="0 0 1200 640">
 <rect id="window" x="30" y="30" width="720" height="580" rx="16" stroke-width="3"/>
 <line x1="30" y1="80" x2="750" y2="80" stroke="var(--border)" stroke-width="2"/>
 <text x="390" y="63" text-anchor="middle" font-size="20" fill="var(--muted)">the page’s DOM tree</text>
-<g id="reflow"><rect x="44" y="94" width="692" height="502" rx="10" class="tone-bad" stroke-width="3"/><text x="390" y="590" text-anchor="middle" font-size="24" class="tone-bad">Layout reflow and repaint</text></g>
+<g id="reflow"><rect x="44" y="94" width="692" height="502" rx="10" class="tone-bad" stroke-width="3"/><text x="62" y="136" font-size="24" class="tone-bad">Layout reflow</text><text x="62" y="170" font-size="24" class="tone-bad">and repaint</text></g>
 <g stroke="var(--muted)" stroke-width="3"><line x1="390" y1="164" x2="390" y2="230"/><line x1="390" y1="274" x2="390" y2="370"/>${liLines}</g>
 ${box('body', 320, 120, 140, '&lt;body&gt;')}
 ${box('div', 320, 230, 140, '&lt;div&gt;')}
 ${box('ul', 300, 370, 180, '&lt;ul id=list&gt;')}
 ${lis}
 <g id="code"><rect x="60" y="300" width="230" height="40" rx="8" class="tone-bad"/><text x="175" y="327" text-anchor="middle" font-size="18" font-family="mono">innerHTML = …</text></g>
-<g id="node"><rect x="790" y="94" width="380" height="502" rx="16" stroke-width="3"/><text x="980" y="140" text-anchor="middle" font-size="26">One &lt;li&gt;, inside the browser</text>
-<text x="820" y="200" font-size="22">• hundreds of properties</text>
-<text x="820" y="250" font-size="22">• a style with hundreds of values</text>
-<text x="820" y="300" font-size="22">• its event listeners</text>
-<text x="820" y="350" font-size="22">• a layout box: x, y, width, height</text>
-<text x="820" y="400" font-size="22">• links to parent and children</text>
-<text x="820" y="450" font-size="22">• a place in the paint layers</text>
+<text id="fifty" x="390" y="564" text-anchor="middle" font-size="32" class="fill-good">50 changes = 50 reflows</text>
+<g id="node"><rect x="768" y="94" width="424" height="502" rx="16" stroke-width="3"/><text x="980" y="140" text-anchor="middle" font-size="26">One &lt;li&gt;, inside the browser</text>
+<text x="784" y="200" font-size="22">• hundreds of properties</text>
+<text x="784" y="250" font-size="22">• a style with hundreds of values</text>
+<text x="784" y="300" font-size="22">• its event listeners</text>
+<text x="784" y="350" font-size="22">• a layout box: x, y, width, height</text>
+<text x="784" y="400" font-size="22">• links to parent and children</text>
+<text x="784" y="450" font-size="22">• a place in the paint layers</text>
 <text x="980" y="540" text-anchor="middle" font-size="22" fill="var(--muted)">heavy, and slow to change</text></g>
 </svg>`;
 
@@ -41,7 +43,7 @@ const fiber = `<svg viewBox="0 0 1200 640">
 <g id="ret1"><path d="M290,300 Q290,130 484,122" stroke="var(--muted)" stroke-width="3" stroke-dasharray="10 8" fill="none" marker-end="url(#head-muted)"/><text x="250" y="200" text-anchor="end" font-size="22" font-family="mono" fill="var(--muted)">return</text></g>
 <g id="ret2"><path d="M910,300 Q910,130 716,122" stroke="var(--muted)" stroke-width="3" stroke-dasharray="10 8" fill="none" marker-end="url(#head-muted)"/><text x="950" y="200" font-size="22" font-family="mono" fill="var(--muted)">return</text></g>
 <g id="sib"><line x1="450" y1="340" x2="744" y2="340" stroke="var(--text)" stroke-width="4" marker-end="url(#head-muted)"/><text x="597" y="326" text-anchor="middle" font-size="22" font-family="mono">sibling</text></g>
-<g id="child2"><line x1="820" y1="380" x2="820" y2="514" stroke="var(--text)" stroke-width="4" marker-end="url(#head-muted)"/><text x="806" y="455" text-anchor="end" font-size="22" font-family="mono">child</text></g>
+<g id="child2"><line x1="820" y1="380" x2="820" y2="514" stroke="var(--text)" stroke-width="4" marker-end="url(#head-muted)"/><text x="784" y="455" text-anchor="end" font-size="22" font-family="mono">child</text></g>
 <g id="ret3"><line x1="910" y1="520" x2="910" y2="386" stroke="var(--muted)" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#head-muted)"/><text x="924" y="455" font-size="22" font-family="mono" fill="var(--muted)">return</text></g>
 ${node('app', 490, 80, 'App')}
 ${node('header', 230, 300, 'Header')}
@@ -117,19 +119,20 @@ ${frame('fApp', 500, 'render(App)')}${frame('fDash', 420, 'render(Dashboard)')}$
 <g id="click"><rect x="100" y="110" width="280" height="64" rx="10" class="tone-bad" stroke-width="3"/><text x="240" y="151" text-anchor="middle" font-size="24">a click: waiting</text></g>
 <g id="axis"><line x1="${ms(0)}" y1="400" x2="${ms(40)}" y2="400" stroke="var(--text)" stroke-width="3"/>${[0, 10, 20, 30, 40].map((t) => `<text x="${ms(t)}" y="470" text-anchor="middle" font-size="22" fill="var(--muted)">${t} ms</text>`).join('')}</g>
 <g id="oneFrame"><rect x="${ms(0)}" y="260" width="${ms(FRAME_MS) - ms(0)}" height="50" rx="8" stroke-width="3"/><text x="${(ms(0) + ms(FRAME_MS)) / 2}" y="294" text-anchor="middle" font-size="22">${FRAME_MS} ms</text></g>
-<g id="renderBar"><rect x="${ms(0)}" y="330" width="${ms(40) - ms(0)}" height="50" rx="8" class="tone-bad" stroke-width="3"/><text x="${ms(20)}" y="364" text-anchor="middle" font-size="22">render: cannot stop</text></g>
+<g id="renderBar"><rect x="${ms(0)}" y="330" width="${ms(40) - ms(0)}" height="50" rx="8" class="tone-bad" stroke-width="3"/><text x="${ms(0) + 16}" y="364" font-size="22">render: cannot stop</text></g>
 <g id="clickT"><line x1="${ms(5)}" y1="120" x2="${ms(5)}" y2="326" stroke="var(--text)" stroke-width="3" marker-end="url(#head)"/><text x="${ms(5)}" y="110" text-anchor="middle" font-size="22">click at 5 ms</text></g>
 ${due('due1', FRAME_MS)}${due('due2', 2 * FRAME_MS)}
 <g id="handled"><text x="${ms(40)}" y="520" text-anchor="end" font-size="24" class="tone-good">click handled at 40 ms</text></g>
 </svg>`;
 
 // Scene 9: what each phase does, as two handwritten lists.
-const item = (id, x, y, text) => `<text id="${id}" x="${x}" y="${y}" font-size="26">${text}</text>`;
+const item = (id, x, y, text) => `<text id="${id}" x="${x}" y="${y}" font-size="36">${text}</text>`;
+const phaseHead = (id, x, name) =>
+  `<g id="${id}"><text x="${x}" y="130" font-size="44">${name}</text><line x1="${x}" y1="154" x2="${x + 240}" y2="154" stroke="var(--text)" stroke-width="4"/></g>`;
 const phases = `<svg viewBox="0 0 1200 640">
-<g id="render"><rect x="30" y="40" width="550" height="560" rx="16" stroke-width="3"/><text x="305" y="100" text-anchor="middle" font-size="34">render</text></g>
-<g id="commit"><rect x="620" y="40" width="550" height="560" rx="16" stroke-width="3"/><text x="895" y="100" text-anchor="middle" font-size="34">commit</text></g>
-${item('r1', 70, 190, 'calls your components')}${item('r2', 70, 300, 'can pause or start over')}${item('r3', 70, 410, 'never touches the page')}
-${item('c1', 660, 190, 'changes the real page')}${item('c2', 660, 300, 'runs start to finish')}${item('c3', 660, 410, 'all changes land at once')}${item('c4', 660, 520, 'then refs, useLayoutEffect')}
+${phaseHead('render', 70, 'render')}${phaseHead('commit', 660, 'commit')}
+${item('r1', 70, 240, 'calls your components')}${item('r2', 70, 330, 'can pause or start over')}${item('r3', 70, 420, 'never touches the page')}
+${item('c1', 660, 240, 'changes the real page')}${item('c2', 660, 330, 'runs start to finish')}${item('c3', 660, 420, 'all changes land at once')}${item('c4', 660, 510, 'then refs, useLayoutEffect')}
 </svg>`;
 
 // Scene 11: one update from setState to pixels.
@@ -164,8 +167,9 @@ const storyboard = {
         node: 'one list item',
         window: 'the whole page',
         li0: 'list item',
+        fifty: 'fifty times',
       },
-      hidden: ['reflow', 'node'],
+      hidden: ['reflow', 'node', 'fifty'],
       steps: [
         {
           focus: ['code', 'ul'],
@@ -183,8 +187,8 @@ const storyboard = {
           say: 'And each element is not a small thing. One list item carries hundreds of properties, styles and listeners.',
         },
         {
-          focus: ['li0', 'li1', 'li2', 'li3', 'li4'],
-          draw: [{ brace: ['li0', 'li4'], note: '50 changes = 50 reflows', side: 'below', when: 'fifty times' }],
+          show: ['fifty'],
+          focus: ['li0', 'li1', 'li2', 'li3', 'li4', 'fifty'],
           say: 'Change fifty list items in a loop, read a size after each, and the browser redoes the layout fifty times.',
         },
         {
@@ -509,6 +513,9 @@ const storyboard = {
   ],
 };
 
-fs.writeFileSync(new URL('./storyboard.json', import.meta.url), JSON.stringify(storyboard, null, 2) + '\n');
+fs.writeFileSync(
+  new URL('./storyboard.json', import.meta.url),
+  JSON.stringify(legible(storyboard, { 0: 26, jsx: 26, 4: 26, stack: 26, 7: 26 }), null, 2) + '\n',
+);
 fs.writeFileSync(new URL('./hunks.json', import.meta.url), '{}\n');
 fs.writeFileSync(new URL('./meta.json', import.meta.url), JSON.stringify({ mode: 'explain' }, null, 2) + '\n');

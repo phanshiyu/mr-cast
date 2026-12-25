@@ -16,6 +16,7 @@
 //   `0.0.0.0:8080->80/tcp` (the what-is-a-container page above). This example maps 8080 to the app's port 3000.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { legible } from '../../legible.mjs';
 
 const here = (name) => new URL(name, import.meta.url);
 const assert = (ok, msg) => {
@@ -79,6 +80,7 @@ const machines = `<svg viewBox="0 0 1200 640">
 ${machine('mine', 40, 'my machine')}
 ${machine('yours', 760, 'your machine')}
 ${boxAt('box', 40, 'edge')}
+<g id="kept">${app(40)}${needs(40)}</g>
 <g id="bare"><g id="bareApp">${app(760)}</g>${T(830, 400, 'no Node here', 'font-size="26" class="tone-bad"')}</g>
 <text id="pycon" x="600" y="60" text-anchor="middle" font-size="26" fill="var(--muted)">first shown at PyCon, 15 March 2013</text>
 <g id="recipe"><rect x="520" y="30" width="160" height="150" rx="8" stroke-width="3"/>${['FROM', 'COPY', 'RUN', 'CMD'].map((t, i) => T(540, 66 + i * 30, t, 'font-size="22" font-family="mono"')).join('')}${T(600, 200, 'Dockerfile', 'text-anchor="middle" font-size="24"')}</g>
@@ -128,7 +130,7 @@ scenes.push({
   chapter: 'What it is',
   title: '“It works on my machine”',
   picture: 'machines',
-  hidden: ['yours', 'bare', 'edge', 'pycon', 'recipe', 'image', 'builds', 'runs', 'box2'],
+  hidden: ['yours', 'bare', 'edge', 'pycon', 'recipe', 'image', 'builds', 'runs', 'box2', 'kept'],
   labels: { mine: 'my machine', box: 'everything it needs', edge: 'one box', yours: 'any computer' },
   narration: 'It works on my machine. Docker is how you stop saying that.',
   steps: [
@@ -147,8 +149,11 @@ scenes.push({
     },
     {
       move: { box: 'translate(720 0)' },
-      focus: ['box', 'yours'],
+      // It still runs where it started: the same app, ticked.
+      show: ['kept'],
+      focus: ['box', 'yours', 'kept'],
       say: 'And that box runs the same on any computer.',
+      draw: [{ tick: 'kept', when: 'same' }],
     },
     {
       show: ['pycon'],
@@ -289,6 +294,6 @@ const storyboard = {
   pictures: { machines },
   scenes,
 };
-fs.writeFileSync(here('storyboard.json'), `${JSON.stringify(storyboard, null, 2)}\n`);
+fs.writeFileSync(here('storyboard.json'), `${JSON.stringify(legible(storyboard, { machines: 25 }), null, 2)}\n`);
 fs.writeFileSync(here('hunks.json'), `${JSON.stringify(hunks, null, 2)}\n`);
 fs.writeFileSync(here('meta.json'), `${JSON.stringify({ mode: 'explain' })}\n`);

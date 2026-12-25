@@ -10,6 +10,7 @@
 // section 3; the GPS semi-major axis 26,561.75 km from Ashby, "Relativity and the Global Positioning System", Physics
 // Today 55(5), 2002. The space station's height (about 420 km) is a round figure from NASA's station pages.
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 const assert = (ok, msg) => {
   if (!ok) throw new Error(msg);
@@ -218,11 +219,16 @@ const fixSvg =
   circle('late', S[1], dist[1] + late, 'class="stroke-bad" stroke-width="4" stroke-dasharray="14 10"') +
   circle('dayRing', S[1], dist[1] + 150, 'class="stroke-bad" stroke-width="4" stroke-dasharray="14 10"') +
   circle('weekRing', S[1], dist[1] + 290, 'class="stroke-bad" stroke-width="4" stroke-dasharray="14 10"') +
-  S.map(
-    ([x, y], i) =>
-      `<g id="s${i}"><circle cx="${x}" cy="${y}" r="16" fill="var(--text)" stroke="none"/><text x="${x}" y="${y - 28}" text-anchor="middle" font-size="30">satellite ${i + 1}</text></g>`,
-  ).join('') +
-  `<g id="here"><circle cx="${rcv[0]}" cy="${rcv[1]}" r="14" class="tone-good"/><text x="${rcv[0]}" y="${rcv[1] + 52}" text-anchor="middle" font-size="30" class="tone-good">you are here</text></g>` +
+  // Each name sits on the outer side of its satellite, where no circle crosses it.
+  S.map(([x, y], i) => {
+    const [dx, dy, anchor] = [
+      [-30, 60, 'end'],
+      [30, 10, 'start'],
+      [30, 70, 'start'],
+    ][i];
+    return `<g id="s${i}"><circle cx="${x}" cy="${y}" r="16" fill="var(--text)" stroke="none"/><text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" font-size="30">satellite ${i + 1}</text></g>`;
+  }).join('') +
+  `<g id="here"><circle cx="${rcv[0]}" cy="${rcv[1]}" r="14" class="tone-good"/><text x="${rcv[0]}" y="${rcv[1] + 130}" text-anchor="middle" font-size="30" class="tone-good">you are here</text></g>` +
   `<text id="miss" x="${rcv[0]}" y="${rcv[1] + 240}" text-anchor="middle" font-size="32" class="tone-bad">one clock 1 µs late: 300 m out</text>` +
   `</svg>`;
 scenes.push({
@@ -482,13 +488,16 @@ scenes.push({
 fs.writeFileSync(
   new URL('./storyboard.json', import.meta.url),
   JSON.stringify(
-    {
-      title: 'Why GPS needs relativity',
-      subtitle: 'Clocks in orbit gain 38.6 microseconds a day, and how GPS cancels it',
-      tones: { good: 'clocks in step with the ground', bad: 'time and distance gone wrong' },
-      pictures: { orbit: orbitSvg, fix: fixSvg },
-      scenes,
-    },
+    legible(
+      {
+        title: 'Why GPS needs relativity',
+        subtitle: 'Clocks in orbit gain 38.6 microseconds a day, and how GPS cancels it',
+        tones: { good: 'clocks in step with the ground', bad: 'time and distance gone wrong' },
+        pictures: { orbit: orbitSvg, fix: fixSvg },
+        scenes,
+      },
+      { orbit: 30 },
+    ),
     null,
     2,
   ) + '\n',

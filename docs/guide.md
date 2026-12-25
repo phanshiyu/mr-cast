@@ -61,7 +61,7 @@ Claude writes the answers in the storyboard's `brief`, with where each comes fro
 
 `validate` also writes `guide.md` beside the storyboard: the six answers, the parts with what each does, what it follows and its files, the places to open first as `path:line  what`, and the questions for the author. It is the brief in plain words, to paste into the merge request. `render --out` copies it beside the MP4.
 
-In the player, a **guide panel** lists the six questions with a short answer to each. Click a question to jump to the scene that answers it, and the ones you have reached are marked. Under them are **Open first**, which jumps to the scene that shows each place, and **Ask the author**. Press `G` to show or hide the panel. It is part of the page, so the MP4 never has it.
+In the player, a **guide panel**, closed until you press `G` or **Show the guide**, lists the six questions with a short answer to each. Click a question to jump to the scene that answers it, and the ones you have reached are marked. Under them are **Open first**, which jumps to the scene that shows each place, and **Ask the author**. `G` shows or hides it. It is part of the page, so the MP4 never has it.
 
 A branch video can also end on a **Check first** scene: a `reading` scene with no items draws the brief's check list. See [the brief](storyboard.md#the-brief-of-a-branch-video) in the storyboard reference.
 

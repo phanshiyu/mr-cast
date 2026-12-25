@@ -58,8 +58,8 @@ const edgeSvg = (k, w) => {
   const a = [x1 + ux * (R + 4), y1 + uy * (R + 4)];
   const b = [x2 - ux * (R + 10), y2 - uy * (R + 10)];
   // The weight sits off the middle of the road, on its left-hand side.
-  const [mx, my] = [(x1 + x2) / 2 - uy * 26, (y1 + y2) / 2 + ux * 26 + 9];
-  return `<g id="${u}${v}"><line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="var(--muted)" stroke-width="4" marker-end="url(#head)"/><text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" text-anchor="middle" font-size="28">${w}</text></g>`;
+  const [mx, my] = [(x1 + x2) / 2 - uy * 28, (y1 + y2) / 2 + ux * 28 + 10];
+  return `<g id="${u}${v}"><line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="var(--muted)" stroke-width="4" marker-end="url(#head)"/><text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" text-anchor="middle" font-size="32" fill="var(--text)">${w}</text></g>`;
 };
 const nodeSvg = (n) =>
   `<g id="${n}"><circle cx="${P[n][0]}" cy="${P[n][1]}" r="${R}" stroke-width="3"/><text x="${P[n][0]}" y="${P[n][1] + 11}" text-anchor="middle" font-size="32">${n}</text></g>`;
