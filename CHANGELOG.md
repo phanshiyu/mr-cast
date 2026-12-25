@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.37.0
+
+**The player stays sharp.** It used to drop to half size within seconds of playing. It now draws at full size, and a heavy scene shows fewer frames instead.
+
+**The player and the plan page take the board's look,** so the page and the video read as one. On a phone the chapters sit right under the video.
+
+**Small filled dots are solid again.** Points in a drawing, such as places on a map, had been hatched until they almost vanished.
+
+The example drawings have larger labels and tidier notes.
+
 ## 0.36.0
 
 **Videos look drawn by one hand.** Boxes, circles, arrows and card borders are all drawn with the same pen, and a finished shape holds still.
