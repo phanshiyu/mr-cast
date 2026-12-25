@@ -1,6 +1,7 @@
 // Writes storyboard.json, hunks.json and meta.json beside this file. Run: node examples/architecture/oauth/generate.mjs
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 // RFC 7636 appendix B: the verifier and the challenge it hashes to.
 const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
@@ -275,16 +276,19 @@ const storyboard = {
         {
           show: ['app', 'cap-app'],
           focus: ['app', 'cap-app'],
+          draw: [{ arrow: ['alice', 'app'], tone: 'neutral' }],
           say: 'The client is PrintMyPhotos, the app that wants in, like the valet.',
         },
         {
           show: ['auth', 'cap-auth'],
           focus: ['auth', 'cap-auth'],
+          draw: [{ arrow: ['app', 'auth'], tone: 'neutral' }],
           say: 'The authorization server is Google’s sign-in service. It makes the keys.',
         },
         {
           show: ['api', 'cap-api'],
           focus: ['api', 'cap-api'],
+          draw: [{ arrow: ['app', 'api'], tone: 'neutral' }],
           say: 'The resource server is the photos API, where the photos live. That is the car.',
         },
         {
@@ -586,7 +590,7 @@ const storyboard = {
         { show: ['one-hour'], focus: 'one-hour', say: 'Its key runs out after an hour.' },
         {
           focus: 'token-line',
-          draw: [{ cross: 'token-line', when: 'cut the app off' }],
+          draw: [{ cross: 'token-line', tone: 'bad', when: 'cut the app off' }],
           say: 'And Alice can cut the app off in one click, without changing her password.',
         },
       ],
@@ -594,6 +598,9 @@ const storyboard = {
   ],
 };
 
-fs.writeFileSync(new URL('./storyboard.json', import.meta.url), JSON.stringify(storyboard, null, 2) + '\n');
+fs.writeFileSync(
+  new URL('./storyboard.json', import.meta.url),
+  JSON.stringify(legible(storyboard, { account: 26, 3: 24 }), null, 2) + '\n',
+);
 fs.writeFileSync(new URL('./hunks.json', import.meta.url), '{}\n');
 fs.writeFileSync(new URL('./meta.json', import.meta.url), JSON.stringify({ mode: 'explain' }, null, 2) + '\n');

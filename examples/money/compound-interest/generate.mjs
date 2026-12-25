@@ -142,7 +142,7 @@ const ruleSvg = `<svg viewBox="0 0 1200 640">
 <line x1="80" y1="570" x2="1140" y2="570" stroke="var(--text)" stroke-width="3"/>
 ${RATES.map(
   (p, i) =>
-    `<g id="bar${p}"><rect x="${bx(i) - 60}" y="${r1(by(rule[i]))}" width="120" height="${r1(rule[i] * 12)}" rx="6"/>${T(bx(i), r1(by(rule[i])) + 34, oneDecimal(rule[i]), 'text-anchor="middle" font-size="26"')}${T(bx(i), 610, `${p}%`, 'text-anchor="middle" font-size="26" fill="var(--muted)"')}</g>`,
+    `<g id="bar${p}"><rect x="${bx(i) - 60}" y="${r1(by(rule[i]))}" width="120" height="${r1(rule[i] * 12)}" rx="6" fill="none" stroke="var(--text)" stroke-width="3"/>${T(bx(i), r1(by(rule[i])) + 34, oneDecimal(rule[i]), 'text-anchor="middle" font-size="26"')}${T(bx(i), 610, `${p}%`, 'text-anchor="middle" font-size="26" fill="var(--muted)"')}</g>`,
 ).join('\n')}
 ${RATES.map(
   (p, i) =>

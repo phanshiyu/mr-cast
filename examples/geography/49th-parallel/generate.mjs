@@ -81,10 +81,6 @@ scenes.push({
     {
       focus: ['peaks', 'river'],
       say: 'It ignores rivers and mountains.',
-      draw: [
-        { circle: 'river', when: 'rivers' },
-        { circle: 'peaks', when: 'mountains' },
-      ],
     },
     {
       focus: 'line49',
@@ -202,7 +198,7 @@ ${parallel(W, 'claim', claimLat, -130.6, -120.5, 'stroke-bad')}
 ${label(W, 'claim-name', [claimLat, -120.5], '54°40′ N', { dx: 14, dy: 9, anchor: 'start', extra: ' class="fill-bad"' })}
 ${parallel(W, 'line-1846', 49, DIVIDE, STRAIT, 'stroke-good')}
 <polyline id="water" points="${pts(W, strait)}" fill="none" class="stroke-good" stroke-width="5"/>
-${label(W, 'vi', [50.3, -127.8], 'Vancouver Island', { anchor: 'end', size: 24 })}
+${label(W, 'vi', [50.3, -127.8], 'Vancouver Island', { dx: -24, anchor: 'end', size: 24 })}
 ${dot(W, 'woods', [49.38, WOODS], 'Lake of the Woods', { dx: 14, dy: 8, anchor: 'start', size: 24 })}
 ${dot(W, 'divide', [49, DIVIDE], 'Rockies', { dy: 36, size: 24 })}
 </svg>`;
@@ -301,6 +297,7 @@ scenes.push({
     },
     {
       show: ['vi'],
+      hide: ['oregon-name'],
       trace: [{ ref: 'water', when: 'stayed British' }],
       focus: ['water', 'vi'],
       camera: { on: ['water', 'vi'], zoom: 2.5 },

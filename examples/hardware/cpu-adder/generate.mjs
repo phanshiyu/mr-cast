@@ -381,10 +381,10 @@ scenes.push({
   labels: Object.fromEntries(ripple.map((r) => [`fa${r.col}`, `column worth ${2 ** r.col}`])),
   steps: [
     {
-      camera: 'fa0',
+      camera: 'inside-0',
       show: ['inside-0'],
       hide: ['name0'],
-      focus: 'fa0',
+      focus: 'inside-0',
       say: 'Each box is the same five gates we just traced.',
     },
     {

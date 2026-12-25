@@ -2,6 +2,7 @@
 // are read from facts.json, made with js-tiktoken 1.0.12: getEncoding('r50k_base') (the GPT-2 and GPT-3 tokenizer),
 // then each text's encode() ids decoded one at a time. Run: node examples/explain/gpt/generate.mjs
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 const facts = JSON.parse(fs.readFileSync(new URL('./facts.json', import.meta.url), 'utf8'));
 const f1 = (n) => n.toFixed(1);
@@ -57,6 +58,7 @@ function nextPicture(prompt) {
     `<g id="cells">${cells}</g><g id="words">${words}</g>
 <g id="tok-pick">${box(14)}${word(14, ' creature')}</g>
 <g id="tok-next">${box(15)}${word(15, '?')}</g>
+<g id="again-note" class="fill-good">${text(1180, 300, 'run again on', 28, 'text-anchor="end"')}${text(1180, 338, 'all 15 tokens', 28, 'text-anchor="end"')}</g>
 ${next.map(bar).join('')}`,
   );
 }
@@ -154,7 +156,7 @@ function wordPlot() {
   };
   const arrow = (id, a, b, dash = '') => {
     const s0 = trim(P[a], P[b], 14),
-      s1 = trim(P[b], P[a], 16);
+      s1 = trim(P[b], P[a], 30);
     return `<line id="${id}" x1="${f1(s0[0])}" y1="${f1(s0[1])}" x2="${f1(s1[0])}" y2="${f1(s1[1])}" stroke="var(--text)" stroke-width="4" marker-end="url(#head)"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
   };
   const body = [
@@ -236,7 +238,8 @@ function softmaxPicture(cands, e, sum, p1, temps, pT) {
 ${col(40, 'next token', 'start')}<g id="zh">${col(330, 'score z')}</g><g id="eh">${col(520, 'e^z')}</g><g id="ph">${col(BAR_X, 'chance', 'start')}</g>
 ${rows}${ghosts}
 <g id="total">${text(330, 610, 'total', 26, 'text-anchor="end" fill="var(--muted)"')}${text(520, 610, sum.toFixed(2), 26, 'text-anchor="end"')}</g>
-${text(1160, 40, 'T = 1', 28, 'id="temp" text-anchor="end"')}`,
+${text(1160, 40, 'T = 1', 28, 'id="temp" text-anchor="end"')}
+${text(750, rowY(1), '“Um”: the rest comes next turn', 26, 'id="um-note" class="fill-good"')}`,
   );
 }
 
@@ -276,7 +279,7 @@ function build() {
       title: 'It guesses what comes next',
       picture: 'next',
       illustrative: true,
-      hidden: ['cells', 'words', 'tok-pick', 'tok-next', ...next.map(([n]) => barId(n))],
+      hidden: ['cells', 'words', 'tok-pick', 'tok-next', 'again-note', ...next.map(([n]) => barId(n))],
       labels: { words: 'once upon a time', 'bar-every': 'every other piece of text' },
       narration: 'A GPT does one job. You give it some text, and it guesses what comes next.',
       steps: [
@@ -303,7 +306,13 @@ function build() {
       chapter: 'One job',
       title: 'It adds one token at a time',
       picture: 'next',
-      labels: { cells: 'tokens', sp1: 'space', 'tok-pick': 'creature', 'tok-next': 'after that' },
+      labels: {
+        cells: 'tokens',
+        sp1: 'space',
+        'tok-pick': 'creature',
+        'tok-next': 'after that',
+        'again-note': 'runs again',
+      },
       narration: "The model doesn't see words. It sees pieces called tokens.",
       steps: [
         {
@@ -326,10 +335,9 @@ function build() {
           draw: [{ arrow: ['bar-creature', 'tok-pick'], when: 'adds it' }],
         },
         {
-          show: ['tok-next'],
-          focus: 'tok-next',
+          show: ['tok-next', 'again-note'],
+          focus: ['tok-next', 'again-note'],
           say: 'Then it runs again on the longer text to guess the next one. Token after token, a whole story comes out.',
-          draw: [{ write: 'run again on all 15 tokens', near: 'tok-next', side: 'below', when: 'runs again' }],
         },
       ],
     },
@@ -568,8 +576,16 @@ function build() {
       chapter: 'Scores to chances',
       title: 'Softmax turns scores into chances',
       picture: 'softmax',
-      hidden: [...zIds, ...eIds, ...pIds, 'zh', 'eh', 'ph', 'total', 'temp', ...ghostIds],
-      labels: { zh: 'pretend', z5: 'minus three', eh: 'e', ph: 'hundred percent', b0: 'Snape', tk1: 'Umbridge' },
+      hidden: [...zIds, ...eIds, ...pIds, 'zh', 'eh', 'ph', 'total', 'temp', 'um-note', ...ghostIds],
+      labels: {
+        zh: 'pretend',
+        z5: 'minus three',
+        eh: 'e',
+        ph: 'hundred percent',
+        b0: 'Snape',
+        tk1: 'Umbridge',
+        'um-note': 'only the start',
+      },
       narration:
         "Say the text is: Harry Potter's least favourite teacher, Professor. The model scores every possible next token.",
       steps: [
@@ -591,9 +607,10 @@ function build() {
           say: `Divide each by the total, ${sum.toFixed(2)}. Now they add up to one hundred percent. Snape gets ${Math.round(p1[0] * 100)} percent.`,
         },
         {
-          focus: 'tk1',
+          show: ['um-note'],
+          focus: ['tk1', 'um-note'],
           say: 'The second row is only the start of Umbridge. The rest of her name would come on the next turns.',
-          draw: [{ underline: 'tk1', note: 'only “Um”: the rest comes next turn', when: 'only the start' }],
+          draw: [{ underline: 'tk1', when: 'only the start' }],
         },
       ],
     },
@@ -602,6 +619,7 @@ function build() {
       chapter: 'Scores to chances',
       title: 'Temperature flattens or sharpens the chances',
       picture: 'softmax',
+      hidden: ['um-note'],
       labels: { temp: 'temperature', b0: 'Snape', row5: 'banana' },
       narration: "There's a dial called temperature. Each score is divided by it before softmax.",
       steps: [
@@ -686,6 +704,9 @@ function build() {
 }
 
 const story = build();
-fs.writeFileSync(new URL('./storyboard.json', import.meta.url), JSON.stringify(story, null, 2) + '\n');
+fs.writeFileSync(
+  new URL('./storyboard.json', import.meta.url),
+  JSON.stringify(legible(story, { next: 26, trip: 26, 6: 26 }), null, 2) + '\n',
+);
 fs.writeFileSync(new URL('./hunks.json', import.meta.url), '{}\n');
 fs.writeFileSync(new URL('./meta.json', import.meta.url), '{ "mode": "explain" }\n');

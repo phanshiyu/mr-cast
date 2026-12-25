@@ -1,5 +1,6 @@
 // Writes storyboard.json, hunks.json and meta.json beside this file. Run: node examples/architecture/youtube/generate.mjs
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -103,9 +104,9 @@ const chunk = (k, label) =>
   `<g id="chunk${k}"><rect x="${sx(4 * k) + 3}" y="380" width="${4 * 66 - 6}" height="90" rx="8" stroke-width="3"/>${mid(sx(4 * k + 2), 435, label, 26)}</g>`;
 const tunnel = `<svg viewBox="${VB}">
 <g id="wifi">${txt(sx(0), 60, `Wi-Fi: 18 Mbit/s`, 26)}</g>
-<g id="tunnelband"><rect x="${sx(7)}" y="80" width="${sx(16) - sx(7)}" height="410" class="tone-bad" stroke-width="3"/>${txt(sx(7) + 14, 60, `tunnel: ${tunnelBps / 1e6} Mbit/s`, 26, ' class="tone-bad"')}</g>
-<g id="load1080"><rect x="${sx(8)}" y="150" width="${1190 - sx(8)}" height="60" rx="6" stroke-width="3" stroke-dasharray="10 8" class="tone-bad"/>${txt(sx(8) + 16, 190, `1080p chunk: ${load(5_000_000)} s to load`, 24)}</g>
-<g id="load480"><rect x="${sx(8)}" y="250" width="${sx(8 + +load(1_400_000)) - sx(8)}" height="60" rx="6" stroke-width="3" class="tone-good"/>${txt(sx(8 + +load(1_400_000)) + 14, 290, `480p: ${load(1_400_000)} s`, 24)}</g>
+<g id="tunnelband"><rect x="${sx(8) - 6}" y="80" width="${sx(16) - sx(8) + 18}" height="410" class="tone-bad" stroke-width="3"/>${txt(sx(8) + 8, 60, `tunnel: ${tunnelBps / 1e6} Mbit/s`, 26, ' class="tone-bad"')}</g>
+<g id="load1080"><polygon points="${sx(8) + 6},150 ${sx(16)},150 ${sx(16) - 16},163 ${sx(16) + 2},178 ${sx(16) - 14},195 ${sx(16)},210 ${sx(8) + 6},210" stroke-width="3" stroke-dasharray="10 8" class="tone-bad"/>${txt(sx(8) + 22, 190, `1080p chunk: ${load(5_000_000)} s to load`, 24)}</g>
+<g id="load480"><rect x="${sx(8) + 6}" y="250" width="${sx(8 + +load(1_400_000)) - sx(8)}" height="60" rx="6" stroke-width="3" class="tone-good"/>${txt(sx(8 + +load(1_400_000)) + 20, 290, `480p: ${load(1_400_000)} s`, 24)}</g>
 ${chunk(0, 'chunk 1 · 1080p')}${chunk(1, 'chunk 2 · 1080p')}${chunk(2, 'chunk 3 · 480p')}${chunk(3, 'chunk 4 · 480p')}
 <line x1="${sx(0)}" y1="520" x2="${sx(16)}" y2="520" stroke="var(--text)" stroke-width="3"/>
 ${[0, 4, 8, 12, 16].map((t) => `<line x1="${sx(t)}" y1="510" x2="${sx(t)}" y2="530" stroke="var(--text)" stroke-width="3"/>${mid(sx(t), 566, `${t} s`, 24, muted)}`).join('')}
@@ -290,7 +291,7 @@ const map = `<svg viewBox="0 0 ${W} ${H}">
   .map((p) => `<polygon points="${poly(p)}"/>`)
   .join('')}</g>
 ${arc('to-ny', city.ny, 30)}${arc('to-fra', city.fra, 90)}${arc('to-tyo', city.tyo, 150)}${arc('to-sin', city.sin, 110)}
-<g id="origin"><rect x="${ox - 18}" y="${oy - 18}" width="36" height="36" rx="6" stroke-width="3"/><text x="${ox}" y="${oy + 48}" text-anchor="middle" font-size="24">Origin</text><text x="${ox}" y="${oy + 76}" text-anchor="middle" font-size="22" fill="var(--muted)">every video</text></g>
+<g id="origin"><rect x="${ox - 18}" y="${oy - 18}" width="36" height="36" rx="6" stroke-width="3"/><text x="${ox - 32}" y="${oy}" text-anchor="end" font-size="24">Origin</text><text x="${ox - 32}" y="${oy + 30}" text-anchor="end" font-size="22" fill="var(--muted)">every video</text></g>
 ${edge('ny', city.ny, 18, 36)}${edge('fra', city.fra, 20, -16)}${edge('sin', city.sin, 20, 34)}${edge('tyo', city.tyo, -20, 44, 'end')}
 ${viewer('v-tyo', city.tyo, 34, -40)}${viewer('v-sin', city.sin, -36, 34)}${viewer('v-fra', city.fra, 36, 34)}
 <path id="miss" d="M${ox},${oy} Q${((ox + px(city.fra.lon)) / 2).toFixed(1)},${(py(city.fra.lat) - 90).toFixed(1)} ${px(city.fra.lon)},${py(city.fra.lat)}" fill="none" stroke="var(--bad)" stroke-width="5"/>
@@ -775,6 +776,9 @@ const storyboard = {
   ],
 };
 
-fs.writeFileSync(new URL('./storyboard.json', import.meta.url), JSON.stringify(storyboard, null, 2) + '\n');
+fs.writeFileSync(
+  new URL('./storyboard.json', import.meta.url),
+  JSON.stringify(legible(storyboard, { 8: 26 }), null, 2) + '\n',
+);
 fs.writeFileSync(new URL('./hunks.json', import.meta.url), '{}\n');
 fs.writeFileSync(new URL('./meta.json', import.meta.url), JSON.stringify({ mode: 'explain' }, null, 2) + '\n');

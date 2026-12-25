@@ -80,7 +80,7 @@ function cityMap() {
   const border = edges.get('0,1|1,1');
   const car = [border[4][0] + 3, border[4][1]];
   const dots = [];
-  for (let k = 0; k < 150; k++) dots.push([X0 + 12 + rnd() * (W - 24), Y0 + 12 + rnd() * (H - 24)]);
+  for (let k = 0; k < 80; k++) dots.push([X0 + 12 + rnd() * (W - 24), Y0 + 12 + rnd() * (H - 24)]);
   const drivers = dots
     .slice(0, 80)
     .map(([x, y]) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="5"/>`)
@@ -471,16 +471,19 @@ function register(hex, parentHex) {
     parts.push(text(x0 + w / 2, Y + BH + 34, String(val(n, f)), 22, `id="v-${f.id.slice(2)}" text-anchor="middle"`));
   }
   parts.push(
-    `<g id="digits-label">${text(xOf(44) + 22.5 * BW, Y + BH + 84, 'one digit per level, 1 to 15: which of 7 children', 22, 'text-anchor="middle" fill="var(--muted)"')}</g>`,
+    `<g id="last-label" class="fill-good">${text(xOf(23) + 1.5 * BW, Y + BH + 84, 'last digit used', 28, 'text-anchor="middle"')}</g>`,
   );
   parts.push(
-    `<g id="unused-label">${text(xOf(20) + 10.5 * BW, Y + BH + 124, '7 = level not used', 22, 'text-anchor="middle" fill="var(--muted)"')}</g>`,
+    `<g id="digits-label">${text(xOf(44) + 22.5 * BW, Y + BH + 124, 'one digit per level, 1 to 15: which of 7 children', 22, 'text-anchor="middle" fill="var(--muted)"')}</g>`,
+  );
+  parts.push(
+    `<g id="unused-label">${text(xOf(20) + 10.5 * BW, Y + BH + 164, '7 = level not used', 22, 'text-anchor="middle" fill="var(--muted)"')}</g>`,
   );
   const set = Object.fromEntries(changed);
   set.hex = parentHex;
   set['v-level'] = String(val(pn, fields[3]));
   set['v-d8'] = String(val(pn, fields[12]));
-  return { svg: svg(1200, 360, parts.join('')), set, changed: changed.map((c) => c[0]) };
+  return { svg: svg(1200, 390, parts.join('')), set, changed: changed.map((c) => c[0]) };
 }
 
 // ---------- the hex grid for the k-ring ----------
@@ -515,13 +518,13 @@ function levelList(levels) {
   const parts = [];
   const rowY = (k) => 130 + k * 86;
   parts.push(
-    `<g fill="var(--muted)">${text(130, 60, 'level', 22)}${text(230, 60, 'average area', 22)}${text(470, 60, 'average edge', 22)}${text(660, 60, 'used for', 22)}</g>`,
+    `<g fill="var(--muted)">${text(120, 56, 'level', 28)}${text(230, 56, 'average area', 28)}${text(470, 56, 'average edge', 28)}${text(690, 56, 'used for', 28)}</g>`,
   );
   levels.forEach(([res, area, , edge, , use], k) => {
     const y = rowY(k);
     const r = 30 - k * 4.4;
     parts.push(
-      `<g id="lv-${k}"><polygon points="${pts(hexPts(70, y - 9, r, 30))}" fill="none" stroke="var(--text)" stroke-width="3"/>${text(150, y, String(res), 30, `id="lvn-${k}" text-anchor="middle"`)}${text(230, y, area, 26)}${text(470, y, edge, 26)}${text(660, y, use, 24, 'fill="var(--muted)"')}</g>`,
+      `<g id="lv-${k}"><polygon id="lvh-${k}" points="${pts(hexPts(70, y - 9, r, 30))}" fill="none" stroke="var(--text)" stroke-width="3"/>${text(150, y, String(res), 36, `id="lvn-${k}" text-anchor="middle"`)}${text(230, y, area, 32)}${text(470, y, edge, 32)}${text(690, y, use, 28, 'fill="var(--muted)"')}</g>`,
     );
   });
   return svg(1200, 640, parts.join(''));
@@ -829,12 +832,12 @@ function build() {
         },
         {
           focus: ['lvn-4', 'lvn-2'],
-          draw: [{ arrow: ['lvn-4', 'lvn-2'], when: 'level seven cell' }],
+          draw: [{ arrow: ['lvh-4', 'lvh-2'], when: 'level seven cell' }],
           say: "To go from a level nine cell to the level seven cell that holds it, you don't touch the map.",
         },
         {
           focus: ['lvn-4', 'lvn-2'],
-          draw: [{ write: 'change a few bits', at: [0.7, 0.6], when: 'a few bits' }],
+          draw: [{ write: 'change a few bits', near: 'lv-5', side: 'below', when: 'a few bits' }],
           say: 'You just change a few bits in its name.',
         },
       ],
@@ -852,8 +855,9 @@ function build() {
         hex: 'name',
         'digits-label': 'digits',
         'unused-label': 'not used',
+        'last-label': 'eight digits',
       },
-      hidden: ['unused-label'],
+      hidden: ['unused-label', 'last-label'],
       steps: [
         { focus: 'hex', say: 'This one names a cell in downtown San Francisco.' },
         {
@@ -877,8 +881,9 @@ function build() {
           say: 'Then come fifteen digits of three bits. Each says which of the seven smaller cells to step into.',
         },
         {
-          focus: ['f-d1', 'f-d2', 'f-d3', 'f-d4', 'f-d5', 'f-d6', 'f-d7', 'f-d8', 'digits-label'],
-          draw: [{ circle: 'v-d8', note: 'last digit used', when: 'eight digits' }],
+          focus: ['f-d1', 'f-d2', 'f-d3', 'f-d4', 'f-d5', 'f-d6', 'f-d7', 'f-d8', 'digits-label', 'last-label'],
+          show: ['last-label'],
+          draw: [{ circle: 'v-d8', when: 'eight digits' }],
           say: 'This cell takes eight steps, so it uses eight digits.',
         },
         {

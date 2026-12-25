@@ -481,7 +481,7 @@ impl Draw<'_> {
             }
         }
         if board && AREAS.contains(&tag) {
-            self.by_hand_fill(&mut props);
+            self.by_hand_fill(n, &mut props);
         }
         let shown = own.as_ref().map_or(1.0, |o| match self.drawn.get(o) {
             Some(&t) => {
@@ -721,13 +721,17 @@ impl Draw<'_> {
 
     /// On the board an area is not painted in but hatched, as a hand shades it, and a box with the plain surface
     /// colour is left open. The hatching is in the fill's colour at its alpha, a little stronger since it is lines.
-    fn by_hand_fill(&self, props: &mut Props) {
+    /// A dot stays filled: hatching strokes would mostly miss it.
+    fn by_hand_fill(&self, n: &Elem, props: &mut Props) {
         let Some(fill) = props.get("fill").map(str::to_string) else { return };
         if fill == "none" || fill.starts_with("url(") {
             return;
         }
         if fill == palette("surface") || fill == palette("bg") {
             props.set("fill", "none");
+            return;
+        }
+        if span(n) * self.scale <= DOT_PX {
             return;
         }
         let Some((hex, alpha)) = hex_alpha(&fill) else { return };
@@ -831,6 +835,17 @@ fn transform_scale(text: &str) -> f64 {
         };
     }
     if out > 0.0 { out } else { 1.0 }
+}
+
+/// The longer side of a round or square shape, in viewBox units; other shapes count as large.
+fn span(n: &Elem) -> f64 {
+    let size = |k: &str| n.attr(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::INFINITY);
+    match n.tag.as_str() {
+        "circle" => 2.0 * size("r"),
+        "ellipse" => 2.0 * size("rx").max(size("ry")),
+        "rect" => size("width").max(size("height")),
+        _ => f64::INFINITY,
+    }
 }
 
 /// The length of the line an element draws, for dashes that reveal it.
@@ -1302,6 +1317,8 @@ fn hex_alpha(c: &str) -> Option<(String, f64)> {
 /// On the board, the hatching's spacing and line width, in screen px.
 const HATCH_GAP_PX: f64 = 16.0;
 const HATCH_WIDTH_PX: f64 = 2.0;
+/// On the board, the largest a shape may draw and still be filled solid rather than hatched.
+const DOT_PX: f64 = 48.0;
 
 /// On the board, the width of the halo round a drawing's words, in screen px.
 const HALO_PX: f64 = 7.0;

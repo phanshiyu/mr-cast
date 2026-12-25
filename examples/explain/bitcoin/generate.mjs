@@ -4,6 +4,7 @@
 // checked below. Run: node examples/explain/bitcoin/generate.mjs
 import fs from 'node:fs';
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { legible } from '../../legible.mjs';
 const chain = JSON.parse(fs.readFileSync(new URL('./facts.json', import.meta.url), 'utf8'));
 const assert = (ok, msg) => {
   if (!ok) throw new Error(msg);
@@ -261,9 +262,11 @@ const payArrow = ([from, to, amt]) => {
   const ux = (x2 - x1) / d;
   const uy = (y2 - y1) / d;
   const a = [x1 + ux * (R + 6), y1 + uy * (R + 6), x2 - ux * (R + 10), y2 - uy * (R + 10)].map((v) => +v.toFixed(1));
-  const lx = x1 + (x2 - x1) * 0.36 + (x1 === x2 ? -16 : 0);
-  const ly = y1 + (y2 - y1) * 0.36 + (y1 === y2 ? -14 : 0);
-  return `<g id="${from}->${to}">${arrowLine('', ...a, ' stroke-width="4"')}<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${x1 === x2 ? 'end' : 'middle'}" font-size="26">${amt}</text></g>`;
+  // Each amount sits off its arrow: left of an upright one, above the others.
+  const up = ux < 0 ? -1 : 1;
+  const lx = x1 + (x2 - x1) * 0.36 + (x1 === x2 ? -18 : uy * up * 26);
+  const ly = y1 + (y2 - y1) * 0.36 + (x1 === x2 ? 10 : -ux * up * 26);
+  return `<g id="${from}->${to}">${arrowLine('', ...a, ' stroke-width="4"')}<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${x1 === x2 ? 'end' : 'middle'}" font-size="30">${amt}</text></g>`;
 };
 const ly = (i) => 210 + i * 90;
 const ledgerDollars = `<svg viewBox="${VB}">${heads}
@@ -933,13 +936,16 @@ scenes.push({
 fs.writeFileSync(
   new URL('./storyboard.json', import.meta.url),
   JSON.stringify(
-    {
-      title: 'How Bitcoin works',
-      subtitle: 'Building digital money from a shared list',
-      tones: { good: 'what checks out, and the fix', bad: 'a fake, a copy or a cheat' },
-      pictures: { ledger },
-      scenes,
-    },
+    legible(
+      {
+        title: 'How Bitcoin works',
+        subtitle: 'Building digital money from a shared list',
+        tones: { good: 'what checks out, and the fix', bad: 'a fake, a copy or a cheat' },
+        pictures: { ledger },
+        scenes,
+      },
+      { 7: 23 },
+    ),
     null,
     2,
   ) + '\n',

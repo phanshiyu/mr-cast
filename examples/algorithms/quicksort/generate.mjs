@@ -4,6 +4,7 @@
 // Run: node examples/algorithms/quicksort/generate.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { legible } from '../../legible.mjs';
 
 function lomuto(input) {
   const a = [...input];
@@ -211,7 +212,7 @@ recSteps.push({ show: ['sorted'], focus: 'sorted', say: 'Every pivot landed in i
 
 // ---------- scene 5: how deep the splits go ----------
 function depthDrawing() {
-  const cell = 40;
+  const cell = 48;
   const gap = 6;
   const rowH = 56;
   const top = 70;
@@ -222,15 +223,15 @@ function depthDrawing() {
       (_, k) => `<rect x="${x + k * (cell + gap)}" y="${y}" width="${cell}" height="${cell}" rx="6" stroke-width="2"/>`,
     ).join('');
   parts.push('<text x="300" y="40" text-anchor="middle" font-size="28">Pivot lands in the middle</text>');
-  parts.push('<text x="900" y="40" text-anchor="middle" font-size="28">List already sorted</text>');
+  parts.push('<text x="833" y="40" text-anchor="middle" font-size="28">List already sorted</text>');
   const even = [[8], [4, 4], [2, 2, 2, 2], [1, 1, 1, 1, 1, 1, 1, 1]];
   even.forEach((pieces, r) => {
     const y = top + r * rowH;
-    const width = pieces.reduce((w, n) => w + n * (cell + gap) - gap, 0) + (pieces.length - 1) * 18;
+    const width = pieces.reduce((w, n) => w + n * (cell + gap) - gap, 0) + (pieces.length - 1) * 12;
     let x = 300 - width / 2;
     const row = pieces.map((n) => {
       const s = cells(x, y, n);
-      x += n * (cell + gap) - gap + 18;
+      x += n * (cell + gap) - gap + 12;
       return s;
     });
     parts.push(`<g id="even-${r}">${row.join('')}</g>`);
@@ -242,15 +243,15 @@ function depthDrawing() {
   const sorted = Array.from({ length: 8 }, (_, r) => {
     const n = 8 - r;
     const y = top + r * rowH;
-    const x = 680;
+    const x = 620;
     const piv = x + (n - 1) * (cell + gap);
     return `${cells(x, y, n - 1)}<rect id="piv-${r}" x="${piv}" y="${y}" width="${cell}" height="${cell}" rx="6" fill="var(--text)" stroke="var(--text)"/>`;
   });
   parts.push(`<g id="sorted">${sorted.join('')}</g>`);
   parts.push(
-    `<text id="sorted-depth" x="900" y="${top + 8 * rowH + 40}" text-anchor="middle" font-size="26" fill="var(--muted)">7 rounds of splits: n − 1</text>`,
+    `<text id="sorted-depth" x="833" y="${top + 8 * rowH + 40}" text-anchor="middle" font-size="26" fill="var(--muted)">7 rounds of splits: n − 1</text>`,
   );
-  return `<svg viewBox="0 0 1200 640">${parts.join('')}</svg>`;
+  return `<svg viewBox="0 0 1280 640">${parts.join('')}</svg>`;
 }
 // Check the drawing's counts against the run: even splits of 8 take log₂ 8 rounds, a sorted 8 takes 7.
 assert.equal(Math.log2(8), 3);
@@ -477,4 +478,7 @@ assert.deepEqual(
   'the code lines the scenes point at',
 );
 
-fs.writeFileSync(new URL('./storyboard.json', import.meta.url), `${JSON.stringify(story, null, 2)}\n`);
+fs.writeFileSync(
+  new URL('./storyboard.json', import.meta.url),
+  `${JSON.stringify(legible(story, { 2: 26 }), null, 2)}\n`,
+);
