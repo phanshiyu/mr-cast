@@ -94,7 +94,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "driftwall": "0.8.1",
     "esbuild": "0.28.2",
-    "fallow": "3.59.0",
+    "fallow": "3.59.1",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.3",
     "typescript": "~7.1.0",
