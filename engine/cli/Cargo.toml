@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 chatterbox = { path = "../chatterbox" }
 dizione = { path = "../dizione" }
-fancy-regex = "0.20"
+fancy-regex = "0.21"
 serde = { version = "1", features = ["derive"] }
 tract-core = "0.23.12"
 tract-hir = "0.23.12"
