@@ -345,6 +345,9 @@ function checkIds(items, path, errors, checkItem) {
   return ids;
 }
 
+/** Diagram types Mermaid 13 parses that the engine's merman cannot draw: the scene would show an error card. */
+const MERMAID_UNDRAWN = new Set(['c4beta', 'info', 'json', 'yaml']);
+
 /** Mermaid's message without the code frame under it, which only lines up in monospace. */
 function mermaidMessage(err) {
   return err.message.split('\n')[0].trim();
@@ -375,6 +378,8 @@ async function checkMermaid(diagrams, errors, warnings) {
   let mermaid;
   try {
     ({ default: mermaid } = await import('mermaid'));
+    // merman draws at most 500 edges, with text at 16px where Mermaid would measure it at 14px.
+    mermaid.initialize({ maxEdges: 500, themeVariables: { fontSize: '16px' } });
   } catch (err) {
     warnings.push(
       `could not load Mermaid to check diagram syntax (${err.message}); run \`mr-cast still\` on mermaid scenes`,
@@ -383,15 +388,20 @@ async function checkMermaid(diagrams, errors, warnings) {
   }
   for (const { p, code } of diagrams) {
     try {
-      await mermaid.parse(code);
+      const { diagramType } = await mermaid.parse(code);
+      if (MERMAID_UNDRAWN.has(diagramType)) {
+        errors.push(`${p}.code: the video cannot draw a ${diagramType} diagram; use another kind`);
+        continue;
+      }
       const scale = await flowchartScale(mermaid, code);
       if (scale !== null && scale < MERMAID_MIN_SCALE)
         warnings.push(
           `${p}.code: about ${Math.round(scale * 100)}% of its size once it fits the frame, so its text draws near ${Math.round(16 * scale)}px, too small to read, and the scene says so under it; split it into smaller diagrams, or shorten its labels`,
         );
     } catch (err) {
-      // Mermaid's own errors are about the diagram; anything else is Mermaid failing to run.
-      if (err.name === 'MermaidError') errors.push(`${p}.code: invalid Mermaid: ${mermaidMessage(err)}`);
+      // Mermaid's own errors are about the diagram, except INTERNAL, which wraps a crash of its own.
+      if (err.name === 'MermaidError' && err.code !== 'INTERNAL')
+        errors.push(`${p}.code: invalid Mermaid: ${mermaidMessage(err)}`);
       else
         warnings.push(
           `${p}.code: could not check Mermaid syntax (${err.message}); run \`mr-cast still\` on this scene`,
