@@ -52,6 +52,7 @@
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
+    "THIRD-PARTY-LICENSES.txt",
     "CHANGELOG.md",
     "npm-shrinkwrap.json"
   ],
@@ -70,7 +71,7 @@
     "demo": "bash scripts/demo.sh",
     "install-skill": "node bin/mr-cast.mjs install-skill",
     "test": "node --test \"test/*.test.mjs\"",
-    "prepack": "pnpm run typecheck && pnpm run build && node scripts/shrinkwrap.mjs",
+    "prepack": "pnpm run typecheck && pnpm run build && node scripts/shrinkwrap.mjs && node scripts/notices.mjs",
     "validate:examples": "node scripts/validate-examples.mjs"
   },
   "engines": {

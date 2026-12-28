@@ -291,9 +291,9 @@ jobs:
         if: needs.changes.outputs.rust == 'true'
       - uses: ./.github/actions/cargo-deny
         if: needs.changes.outputs.rust == 'true'
-      - name: Check every crate comes from crates.io
+      - name: Check every crate comes from crates.io under an allowed licence
         if: needs.changes.outputs.rust == 'true'
-        run: cargo-deny --manifest-path engine/Cargo.toml --locked --config engine/deny.toml check sources
+        run: cargo-deny --manifest-path engine/Cargo.toml --locked --config engine/deny.toml check sources licenses
       # As for npm, only an advisory or a yanked crate that the base does not have fails (ADR 40).
       - name: Audit the crates of the base and this change
         if: needs.changes.outputs.rust == 'true'
@@ -458,8 +458,8 @@ jobs:
         with:
           name: engine-linux-x64-ci
           path: engine/bin/linux-x64
+      # scripts/notices.mjs asks cargo which crates ship, on every run.
       - uses: ./.github/actions/rust
-        if: github.event_name == 'push'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: github.event_name == 'push'
         with:
@@ -477,6 +477,8 @@ jobs:
       # prepack (typecheck, build and shrinkwrap) is skipped: the typecheck job runs the typecheck, the build job built
       # dist, and the shrinkwrap is written here.
       - run: node scripts/shrinkwrap.mjs
+      # Fails when a shipped crate or npm package has no licence text, or a licence engine/deny.toml does not allow.
+      - run: node scripts/notices.mjs
       - run: pnpm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
       - name: The package holds the engine and the player's wasm, and no Rust sources or build output
         run: |
@@ -485,7 +487,14 @@ jobs:
           grep -q '^package/dist/assets/.*\.wasm$' "$RUNNER_TEMP/files.txt"
           grep -qx 'package/dist/cli/highlight.mjs' "$RUNNER_TEMP/files.txt"
           grep -qx 'package/dist/cli/report.mjs' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/THIRD-PARTY-NOTICES.md' "$RUNNER_TEMP/files.txt"
+          grep -qx 'package/THIRD-PARTY-LICENSES.txt' "$RUNNER_TEMP/files.txt"
           ! grep -E '^package/engine/(target|core|cli|wasm)/' "$RUNNER_TEMP/files.txt"
+      # The shrinkwrap is made apart from the notices, so this catches a package the notices left out. Type declarations
+      # ship no code.
+      - name: The notices name every npm package an install gets
+        run: |
+          node -e 'const fs = require("node:fs"); const notices = fs.readFileSync("THIRD-PARTY-LICENSES.txt", "utf8"); const missing = Object.entries(require("./npm-shrinkwrap.json").packages).filter(([at, p]) => at && !at.includes("node_modules/@types/") && !notices.includes(`npm ${p.name ?? at.split("node_modules/").at(-1)} ${p.version} (`)).map(([at]) => at); if (missing.length) { console.error(missing.join("\n")); process.exit(1); }'
       # The way a user installs it: npm reads the shrinkwrap only from a registry, so the check serves the tarball as one.
       # It fails unless every installed package is the version pnpm-lock.yaml holds, which the audit job has audited.
       - name: Install from a registry, and check it got the locked versions
