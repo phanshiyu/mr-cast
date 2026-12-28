@@ -78,38 +78,42 @@ pub fn svg_family(index: u8) -> String {
     }
 }
 
-/// resvg's font database: every bundled font, with each one's id by its index in `text::FONT_DATA`.
-fn fonts() -> &'static (std::sync::Arc<resvg::usvg::fontdb::Database>, Vec<resvg::usvg::fontdb::ID>) {
+/// The bundled fonts in resvg's font database, in the order of `text::FONT_DATA`. `FontdbResolver` keys a face by its
+/// place in the database, so a face's key is its index there (`svg::font_tests` fails if not).
+fn database() -> resvg::usvg::fontdb::Database {
     use resvg::usvg::fontdb::{Database, Language, Source};
-    use std::sync::OnceLock;
-    static DB: OnceLock<(std::sync::Arc<Database>, Vec<resvg::usvg::fontdb::ID>)> = OnceLock::new();
-    DB.get_or_init(|| {
-        let mut db = Database::new();
-        let mut ids = Vec::new();
-        for (i, data) in crate::text::FONT_DATA.iter().enumerate() {
-            let mut loaded = Database::new();
-            loaded.load_font_source(Source::Binary(std::sync::Arc::new(*data)));
-            let mut face = loaded.faces().next().expect("bundled font").clone();
-            face.families = vec![(svg_family(i as u8), Language::English_UnitedStates)];
-            ids.push(db.push_face_info(face));
-        }
-        db.set_sans_serif_family("Inter Variable");
-        db.set_monospace_family("JetBrains Mono");
-        // A family no bundled font has falls back to the serif one: draw it in Inter rather than not at all.
-        db.set_serif_family("Inter Variable");
-        (std::sync::Arc::new(db), ids)
-    })
+    let mut db = Database::new();
+    for (i, data) in crate::text::FONT_DATA.iter().enumerate() {
+        let mut loaded = Database::new();
+        loaded.load_font_source(Source::Binary(std::sync::Arc::new(*data)));
+        let mut face = loaded.faces().next().expect("bundled font").clone();
+        face.families = vec![(svg_family(i as u8), Language::English_UnitedStates)];
+        db.push_face_info(face);
+    }
+    db.set_sans_serif_family("Inter Variable");
+    db.set_monospace_family("JetBrains Mono");
+    // A family no bundled font has falls back to the serif one: draw it in Inter rather than not at all.
+    db.set_serif_family("Inter Variable");
+    db
 }
 
-/// resvg's options: the bundled fonts, and a character a font lacks looked for along that face's chain of fallbacks,
-/// as the engine's own text does. resvg's own fallback takes the first font in the database that has the character,
-/// which for an arrow in Caveat is Inter, and when that font has every other character too it redraws the whole line
-/// in it.
-fn svg_options() -> resvg::usvg::Options<'static> {
-    let mut opt = resvg::usvg::Options { fontdb: fonts().0.clone(), ..Default::default() };
-    opt.font_resolver.select_fallback = Box::new(|c, used, _| {
-        let ids = &fonts().1;
-        let face = match ids.iter().position(|&id| id == used[0])? {
+/// The bundled fonts, and a character a font lacks looked for along that face's chain of fallbacks, as the engine's own
+/// text does. resvg's own fallback takes the first font in the database that has the character, which for an arrow in
+/// Caveat is Inter, and when that font has every other character too it redraws the whole line in it.
+struct Fonts(resvg::usvg::FontdbResolver);
+
+impl resvg::usvg::FontResolver for Fonts {
+    fn select_font(&self, font: &resvg::usvg::Font) -> Option<resvg::usvg::FontKey> {
+        self.0.select_font(font)
+    }
+
+    fn select_fallback(
+        &self,
+        c: char,
+        _: &resvg::usvg::Font,
+        used: &[resvg::usvg::FontKey],
+    ) -> Option<resvg::usvg::FontKey> {
+        let face = match used.first()?.0 {
             0 => crate::text::Face::Sans,
             1 => crate::text::Face::Mono,
             2 => crate::text::Face::Hand,
@@ -119,17 +123,30 @@ fn svg_options() -> resvg::usvg::Options<'static> {
         };
         crate::text::chain(face)
             .iter()
-            .map(|&i| (i, ids[i as usize]))
-            .find(|&(i, id)| !used.contains(&id) && crate::text::font_at(i).charmap().map(c) != 0)
-            .map(|(_, id)| id)
-    });
-    opt
+            .map(|&i| (i, resvg::usvg::FontKey(u64::from(i))))
+            .find(|&(i, key)| !used.contains(&key) && crate::text::font_at(i).charmap().map(c) != 0)
+            .map(|(_, key)| key)
+    }
+
+    fn load(&self, key: resvg::usvg::FontKey) -> Option<resvg::usvg::FontData> {
+        self.0.load(key)
+    }
+}
+
+fn fonts() -> &'static Fonts {
+    static FONTS: std::sync::OnceLock<Fonts> = std::sync::OnceLock::new();
+    FONTS.get_or_init(|| Fonts(resvg::usvg::FontdbResolver::new(database)))
+}
+
+/// SVG markup as resvg lays it out, its text set in the bundled fonts.
+fn parse_svg(svg: &str) -> Result<resvg::usvg::Tree, resvg::usvg::Error> {
+    let resolvers = resvg::usvg::Resolvers { font: fonts(), ..Default::default() };
+    resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resolvers)
 }
 
 /// Rasterizes SVG markup (a `w` by `h` pixel drawing) with resvg; None when it does not parse.
 pub fn raster_svg(svg: &str, w: u32, h: u32) -> Option<Pixmap> {
-    let opt = svg_options();
-    let tree = resvg::usvg::Tree::from_str(svg, &opt).ok()?;
+    let tree = parse_svg(svg).ok()?;
     let mut theirs = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
     resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut theirs.as_mut());
     // resvg draws with its own tiny-skia; both hold premultiplied RGBA8, so the bytes carry over.
@@ -197,8 +214,7 @@ pub fn drop_shadow_filter_in(id: &str, region: (f64, f64, f64, f64), shadows: &[
 /// `filterUnits="userSpaceOnUse"` is in), cut to the part of it inside the `size` of the canvas, as resvg lays out
 /// SVG markup; None for one it draws nothing for or that is wholly outside the canvas.
 pub fn svg_local_boxes(svg: &str, ids: &[String], size: (f64, f64)) -> Vec<Option<(f64, f64, f64, f64)>> {
-    let opt = svg_options();
-    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &opt) else { return vec![None; ids.len()] };
+    let Ok(tree) = parse_svg(svg) else { return vec![None; ids.len()] };
     ids.iter()
         .map(|id| {
             let node = tree.node_by_id(id)?;
@@ -227,7 +243,7 @@ pub fn svg_local_boxes(svg: &str, ids: &[String], size: (f64, f64)) -> Vec<Optio
 
 /// The box of everything resvg draws of SVG markup, in its root's user units; None when it draws nothing.
 pub fn svg_painted(svg: &str) -> Option<(f64, f64, f64, f64)> {
-    let tree = resvg::usvg::Tree::from_str(svg, &svg_options()).ok()?;
+    let tree = parse_svg(svg).ok()?;
     if !tree.root().has_children() {
         return None;
     }
@@ -255,7 +271,7 @@ const LINE_STEP: f64 = 20.0;
 const HOLLOW: f64 = 150.0;
 
 pub fn svg_clutter(svg: &str) -> SvgClutter {
-    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &svg_options()) else { return SvgClutter::default() };
+    let Ok(tree) = parse_svg(svg) else { return SvgClutter::default() };
     let mut out = SvgClutter::default();
     let mut closed = Vec::new();
     clutter_of(tree.root(), &mut out, &mut closed);
@@ -368,8 +384,7 @@ pub struct SvgShape {
 /// nothing for are left out. usvg keeps no node for a `<tspan>`, only its text's run of glyphs, so a tspan is found
 /// by painting it a colour of its own and taking the box of the glyphs drawn in that colour.
 pub fn svg_shapes(svg: &str, ids: &[String]) -> Vec<(String, SvgShape)> {
-    let opt = svg_options();
-    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &opt) else { return Vec::new() };
+    let Ok(tree) = parse_svg(svg) else { return Vec::new() };
     let mut found: Vec<Option<SvgShape>> = ids
         .iter()
         .map(|id| {
@@ -391,7 +406,7 @@ pub fn svg_shapes(svg: &str, ids: &[String]) -> Vec<(String, SvgShape)> {
         }
     }
     if !colours.is_empty()
-        && let Ok(tree) = resvg::usvg::Tree::from_str(&marked, &opt)
+        && let Ok(tree) = parse_svg(&marked)
     {
         let mut boxes: std::collections::HashMap<usize, resvg::usvg::Rect> = std::collections::HashMap::new();
         span_boxes(tree.root(), false, &colours, &mut boxes);
@@ -495,7 +510,7 @@ pub fn svg_glyph_fonts(svg: &str) -> Vec<(String, Option<u8>)> {
                 resvg::usvg::Node::Group(g) => walk(g, out),
                 resvg::usvg::Node::Text(t) => {
                     for g in t.layouted().iter().flat_map(|s| &s.positioned_glyphs) {
-                        let font = fonts().1.iter().position(|&id| id == g.font).map(|i| i as u8);
+                        let font = u8::try_from(g.font.0).ok();
                         out.push((g.text.clone(), font.filter(|_| g.id.0 != 0)));
                     }
                 }
@@ -503,7 +518,7 @@ pub fn svg_glyph_fonts(svg: &str) -> Vec<(String, Option<u8>)> {
             }
         }
     }
-    let tree = resvg::usvg::Tree::from_str(svg, &svg_options()).expect("svg");
+    let tree = parse_svg(svg).expect("svg");
     let mut out = Vec::new();
     walk(tree.root(), &mut out);
     out
