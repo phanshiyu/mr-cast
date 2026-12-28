@@ -73,11 +73,6 @@
       "matchPackageNames": ["@biomejs/biome", "fallow"]
     },
     {
-      "description": "validate patches Mermaid's own DOMPurify, so they move together",
-      "groupName": "Mermaid",
-      "matchPackageNames": ["mermaid", "dompurify"]
-    },
-    {
       "description": "@types/node follows the oldest Node in engines (22.12), not the newest",
       "matchPackageNames": ["@types/node"],
       "allowedVersions": "<23"
