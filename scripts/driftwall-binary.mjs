@@ -59,8 +59,8 @@ if (sha256(archive) !== expected) fail(`${url} has sha256 ${sha256(archive)}, no
 mkdirSync(folder, { recursive: true });
 const unpacked = mkdtempSync(path.join(folder, 'unpack-'));
 try {
-  writeFileSync(path.join(unpacked, 'archive.tar.xz'), archive);
-  execFileSync('tar', ['-xJf', 'archive.tar.xz'], { cwd: unpacked });
+  // tar reads the bytes that were just checked, so no copy of the download sits on disk for anything to change.
+  execFileSync('tar', ['-xJf', '-'], { cwd: unpacked, input: archive });
   renameSync(path.join(unpacked, name, 'driftwall'), binary);
   chmodSync(binary, 0o755);
   writeFileSync(stamp, `${expected} ${sha256(readFileSync(binary))}`);

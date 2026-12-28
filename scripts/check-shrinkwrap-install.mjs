@@ -42,7 +42,8 @@ const server = http.createServer((request, response) => {
   } else if (url === '/packed.tgz') {
     response.end(bytes);
   } else {
-    response.writeHead(302, { location: `https://registry.npmjs.org${request.url}` });
+    // The slash after the host is part of the fixed text, so no request can name another host.
+    response.writeHead(302, { location: `https://registry.npmjs.org/${request.url.slice(1)}` });
     response.end();
   }
 });
