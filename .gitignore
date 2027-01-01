@@ -8,3 +8,4 @@ decisions.tsv
 .claude/settings.local.json
 # Written by scripts/shrinkwrap.mjs when the package is packed.
 npm-shrinkwrap.json
+THIRD-PARTY-LICENSES.txt

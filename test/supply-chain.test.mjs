@@ -168,6 +168,7 @@ test('deny.toml holds only what these rules name, so no other form of exception 
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'));
+  // The licence table is pinned whole, so a new licence or exception is a change to this test too.
   const ignored = /^\{ id = "RUSTSEC-\d{4}-\d{4}", reason = "[^"\\]{20,}" \},$/;
   assert.deepEqual(
     lines.filter((line) => !ignored.test(line)),
@@ -180,10 +181,34 @@ test('deny.toml holds only what these rules name, so no other form of exception 
       '[sources]',
       'unknown-registry = "deny"',
       'unknown-git = "deny"',
+      '[graph]',
+      'targets = [',
+      '"aarch64-apple-darwin",',
+      '"x86_64-apple-darwin",',
+      '"x86_64-unknown-linux-gnu",',
+      '"aarch64-unknown-linux-gnu",',
+      '"x86_64-pc-windows-msvc",',
+      '"wasm32-unknown-unknown",',
+      ']',
+      '[licenses]',
+      'allow = [',
+      '"0BSD",',
+      '"Apache-2.0",',
+      '"BSD-2-Clause",',
+      '"BSD-3-Clause",',
+      '"BSL-1.0",',
+      '"ISC",',
+      '"MIT",',
+      '"MPL-2.0",',
+      '"Unicode-3.0",',
+      '"Unlicense",',
+      '"Zlib",',
+      ']',
+      'exceptions = [{ crate = "merman-elk-layered", allow = ["EPL-2.0"] }]',
     ],
   );
   assert.deepEqual(
-    lines.slice(lines.indexOf('ignore = [') + 1, lines.indexOf(']')),
+    lines.slice(lines.indexOf('ignore = [') + 1, lines.indexOf(']', lines.indexOf('ignore = ['))),
     lines.filter((line) => ignored.test(line)),
   );
 });

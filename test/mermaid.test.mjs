@@ -12,7 +12,15 @@ async function check(code) {
 test('validate reports Mermaid it cannot parse on one line', async () => {
   const { errors } = await check('flowchart TD\n  A[Start --> B');
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /^scenes\[0\]\.code: invalid Mermaid: [^\n]*no closing `\]`[^\n]*$/);
+  assert.match(errors[0], /^scenes\[0\]\.code: invalid Mermaid: [^\n]*line 2[^\n]*$/);
+});
+
+test('validate rejects what Mermaid parses and the video cannot draw', async () => {
+  const many = Array.from({ length: 501 }, (_, i) => `  a --> b${i}`).join('\n');
+  for (const code of ['json\n{"a": 1}', 'c4-beta\n person a "A"', `flowchart LR\n${many}`]) {
+    const { errors } = await check(code);
+    assert.equal(errors.length, 1, code.split('\n')[0]);
+  }
 });
 
 test('validate warns on a flowchart too wide to read once it fits the frame, and not on a small one', async () => {

@@ -12,3 +12,33 @@ ignore = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+# What the package ships is built for these.
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "wasm32-unknown-unknown",
+]
+
+# The licences a shipped crate or npm package may have; scripts/notices.mjs reads this list too. A new one waits for a
+# person, who decides what its notice has to say.
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+# Eclipse ELK, translated to Rust: THIRD-PARTY-NOTICES.md says what its licence asks for.
+exceptions = [{ crate = "merman-elk-layered", allow = ["EPL-2.0"] }]
